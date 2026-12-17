@@ -959,6 +959,8 @@ function createRentLetterHtml(data){
     .calculation .finalDescription{font-weight:700;font-style:italic}
     .blankRow{grid-column:1 / 5;min-height:5.05mm}
     .overrideNote{margin-top:6mm;padding:3mm;border:1px solid #aaa;font-size:9.5pt;line-height:1.35}
+    .letterClosing{margin-top:12mm;line-height:1.45;break-inside:avoid;page-break-inside:avoid}
+    .letterClosingCompany{margin-top:5mm}
     @page{size:A4 portrait;margin:0}
     @media print{
       html,body{width:210mm;min-height:297mm;background:#fff}
@@ -982,7 +984,7 @@ function createRentLetterHtml(data){
         <div class="subjectObject">${escHtml(letterAddress.rentedObjectLine||r.object||'-')}</div>
       </div>
 
-      <p class="greeting">Geachte mevrouw / heer,</p>
+      <p class="greeting">Geachte heer/mevrouw,</p>
 
       <div class="bodyText">
         <p>Hierbij delen wij u mede, dat de huur van het in hoofde genoemde object ingaande</p>
@@ -1012,6 +1014,10 @@ function createRentLetterHtml(data){
         <div class="cell descriptionWide finalDescription">De per ${escHtml(effectiveLong)} verschuldigde huurprijs bedraagt excl. BTW</div><div class="cell currency finalCurrency">€</div><div class="cell number finalNumber">${amount(finalTotal)}</div>
       </div>
       ${overrideNote}
+      <div class="letterClosing">
+        <p>met vriendelijke groet,</p>
+        <p class="letterClosingCompany">${escHtml(branding.company_name||DEFAULT_BRANDING.company_name)}</p>
+      </div>
     </main>
   </body></html>`;
 }
@@ -1097,7 +1103,7 @@ function createRentLetterExcelXml(data){
       rentLetterExcelCell(letterAddress.rentedObjectLine||r.object||'-',{style:'Subject',mergeAcross:2})
     ]),
     rentLetterExcelRow([rentLetterExcelCell('',{mergeAcross:3})],{height:28}),
-    rentLetterExcelRow([rentLetterExcelCell('Geachte mevrouw / heer,',{mergeAcross:3})]),
+    rentLetterExcelRow([rentLetterExcelCell('Geachte heer/mevrouw,',{mergeAcross:3})]),
     rentLetterExcelRow([rentLetterExcelCell('',{mergeAcross:3})],{height:18}),
     rentLetterExcelRow([
       rentLetterExcelCell('Hierbij delen wij u mede, dat de huur van het in hoofde genoemde object ingaande',{
@@ -1201,6 +1207,10 @@ function createRentLetterExcelXml(data){
   }
 
   rows.push(
+    rentLetterExcelRow([rentLetterExcelCell('',{mergeAcross:3})],{height:32}),
+    rentLetterExcelRow([rentLetterExcelCell('met vriendelijke groet,',{mergeAcross:3})]),
+    rentLetterExcelRow([rentLetterExcelCell('',{mergeAcross:3})],{height:18}),
+    rentLetterExcelRow([rentLetterExcelCell(branding.company_name||DEFAULT_BRANDING.company_name,{mergeAcross:3})]),
     rentLetterExcelRow([rentLetterExcelCell('',{mergeAcross:3})],{height:24}),
     rentLetterExcelRow([
       rentLetterExcelCell(
