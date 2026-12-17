@@ -959,8 +959,8 @@ function createRentLetterHtml(data){
     .calculation .finalDescription{font-weight:700;font-style:italic}
     .blankRow{grid-column:1 / 5;min-height:5.05mm}
     .overrideNote{margin-top:6mm;padding:3mm;border:1px solid #aaa;font-size:9.5pt;line-height:1.35}
-    .letterClosing{margin-top:12mm;line-height:1.45;break-inside:avoid;page-break-inside:avoid}
-    .letterClosingCompany{margin-top:5mm}
+    .letterClosing{margin-top:5mm;line-height:1.35;break-inside:avoid;page-break-inside:avoid}
+    .letterClosingCompany{margin-top:3mm}
     @page{size:A4 portrait;margin:0}
     @media print{
       html,body{width:210mm;min-height:297mm;background:#fff}
@@ -1207,9 +1207,9 @@ function createRentLetterExcelXml(data){
   }
 
   rows.push(
-    rentLetterExcelRow([rentLetterExcelCell('',{mergeAcross:3})],{height:32}),
+    rentLetterExcelRow([rentLetterExcelCell('',{mergeAcross:3})],{height:14}),
     rentLetterExcelRow([rentLetterExcelCell('met vriendelijke groet,',{mergeAcross:3})]),
-    rentLetterExcelRow([rentLetterExcelCell('',{mergeAcross:3})],{height:18}),
+    rentLetterExcelRow([rentLetterExcelCell('',{mergeAcross:3})],{height:12}),
     rentLetterExcelRow([rentLetterExcelCell(branding.company_name||DEFAULT_BRANDING.company_name,{mergeAcross:3})]),
     rentLetterExcelRow([rentLetterExcelCell('',{mergeAcross:3})],{height:24}),
     rentLetterExcelRow([
