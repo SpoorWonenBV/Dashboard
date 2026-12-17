@@ -720,6 +720,30 @@ function renderFinancialOverview(data){
 }
 
 
+function toggleRentGuide(sectionId,buttonId,force){
+  const section=el(sectionId);
+  const button=el(buttonId);
+  if(!section||!button) return;
+  const shouldOpen=typeof force==='boolean'?force:section.classList.contains('hidden');
+  section.classList.toggle('hidden',!shouldOpen);
+  button.setAttribute('aria-expanded',String(shouldOpen));
+  if(shouldOpen&&sectionId==='rentGuideOverview'){
+    section.scrollIntoView({behavior:'smooth',block:'nearest'});
+  }
+}
+
+function focusRentGuideField(targetId){
+  const target=el(targetId);
+  if(!target) return;
+  const focusNode=target.type==='checkbox'?target.closest('label')||target:target;
+  focusNode.scrollIntoView({behavior:'smooth',block:'center'});
+  focusNode.classList.add('rentGuideHighlight');
+  window.setTimeout(()=>focusNode.classList.remove('rentGuideHighlight'),2100);
+  window.setTimeout(()=>{
+    if(target&&typeof target.focus==='function') target.focus({preventScroll:true});
+  },250);
+}
+
 function openRentIncreaseModal(propertyId,effectiveDate){
   const r=getPropertyById(propertyId);
   if(!r) return;
@@ -752,6 +776,7 @@ function openRentIncreaseModal(propertyId,effectiveDate){
   el('rentOverrideReason').value=proposal?.override_reason||'';
   el('rentNotes').value=proposal?.notes||'';
   el('rentIncreaseMessage').textContent='';
+  toggleRentGuide('rentModalGuideContent','rentModalGuideBtn',false);
   updateRentModalCalculation();
   updateRentApplyButton();
 
@@ -806,6 +831,8 @@ function updateRentApplyButton(){
   button.classList.toggle('hidden',!proposalId||processed||skipped);
   button.disabled=!approved;
   button.title=approved?'':'Zet de status eerst op Goedgekeurd.';
+  const saveButton=el('rentProposalSaveBtn');
+  if(saveButton) saveButton.textContent=approved?'Goedkeuring opslaan':'Concept opslaan';
 
   if(skipButton){
     skipButton.classList.toggle('hidden',processed||skipped);
@@ -878,7 +905,9 @@ async function saveRentProposal(e){
   message.textContent='Concept wordt opgeslagen...';
   try{
     await persistRentProposal();
-    message.textContent='Concept opgeslagen. Verzenden gebeurt niet automatisch.';
+    message.textContent=el('rentProposalStatus').value==='Goedgekeurd'
+      ? 'Goedkeuring opgeslagen. Controleer en verstuur de brief zelf; markeer de verhoging daarna pas als verwerkt.'
+      : 'Concept opgeslagen. Controleer de brief, keur het voorstel goed en verstuur de brief zelf.';
     renderFinancialOverview(filtered());
   }catch(error){
     console.error(error);
@@ -8628,6 +8657,12 @@ function init(){
   el('contractNoticePeriodMonths')?.addEventListener('input',updateCalculatedNoticeDate);
   el('contractNoticeDate')?.addEventListener('input',()=>{ el('contractNoticeDate').dataset.autoCalculated='false'; });
   el('refreshCbsBtn')?.addEventListener('click',()=>loadCbsIndexData(true));
+  el('rentGuideOverviewBtn')?.addEventListener('click',()=>toggleRentGuide('rentGuideOverview','rentGuideOverviewBtn'));
+  el('rentGuideCloseBtn')?.addEventListener('click',()=>toggleRentGuide('rentGuideOverview','rentGuideOverviewBtn',false));
+  el('rentModalGuideBtn')?.addEventListener('click',()=>toggleRentGuide('rentModalGuideContent','rentModalGuideBtn'));
+  document.querySelectorAll('[data-rent-guide-target]').forEach(button=>{
+    button.addEventListener('click',()=>focusRentGuideField(button.dataset.rentGuideTarget));
+  });
   el('closeRentIncreaseModalBtn')?.addEventListener('click',closeRentIncreaseModal);
   el('rentIncreaseForm')?.addEventListener('submit',saveRentProposal);
   el('rentOldIndex')?.addEventListener('input',updateRentModalCalculation);

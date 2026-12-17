@@ -212,8 +212,26 @@
               <h2>Huurverhogingen</h2>
               <p>Het dashboard haalt openbare CPI-cijfers op uit CBS-tabel 86141NED en stelt huurverhogingen als concept op. Controleren en verzenden blijft altijd handmatig.</p>
             </div>
-            <button id="refreshCbsBtn" class="secondaryBtn" type="button">CBS-cijfers vernieuwen</button>
+            <div class="rentIntroActions">
+              <button id="rentGuideOverviewBtn" type="button" class="rentGuideButton" aria-controls="rentGuideOverview" aria-expanded="false">? Zo werkt een huurverhoging</button>
+              <button id="refreshCbsBtn" class="secondaryBtn" type="button">CBS-cijfers vernieuwen</button>
+            </div>
           </div>
+          <section id="rentGuideOverview" class="rentGuideOverview hidden" aria-label="Werkinstructie huurverhogingen">
+            <div class="rentGuideOverviewHeader">
+              <div><span class="rentGuideEyebrow">WERKINSTRUCTIE</span><h3>Een huurverhoging in 6 stappen</h3><p>Volg de stappen van links naar rechts. De app rekent mee, maar verstuurt geen brieven automatisch.</p></div>
+              <button type="button" id="rentGuideCloseBtn" class="rentGuideClose" aria-label="Werkinstructie sluiten">×</button>
+            </div>
+            <ol class="rentGuideGrid">
+              <li><span class="rentGuideNumber">1</span><strong>Kies het object</strong><p>Kies <b>Woningen</b> of <b>Bedrijfsmatig vastgoed</b> en klik bij het juiste object op <b>Berekenen</b> of <b>Bekijken</b>.</p></li>
+              <li><span class="rentGuideNumber">2</span><strong>Controleer de gegevens</strong><p>Controleer contract, ingangsdatum, actuele huur en CPI-indexcijfers. Check of een verhoging voor dit object is toegestaan.</p></li>
+              <li><span class="rentGuideNumber">3</span><strong>Kies welke kosten stijgen</strong><p>Vink <b>Alleen kale huur verhogen</b> aan als servicekosten en energiekosten gelijk moeten blijven. Bekijk het nieuwe maandtotaal.</p></li>
+              <li><span class="rentGuideNumber">4</span><strong>Bewaar en controleer de brief</strong><p>Bewaar het voorstel als <b>Concept</b>. Open <b>Conceptbrief bekijken</b> en controleer bedragen, adres en briefpapier.</p></li>
+              <li><span class="rentGuideNumber">5</span><strong>Keur goed en verstuur zelf</strong><p>Zet de status op <b>Goedgekeurd</b> en sla op. Download/print de brief en verstuur deze zelf volgens de geldende afspraken.</p></li>
+              <li><span class="rentGuideNumber">6</span><strong>Verwerk na verzending</strong><p>Klik pas na het controleren en verzenden op <b>Markeren als verwerkt</b>. Controleer daarna de nieuwe huur in het dashboard.</p></li>
+            </ol>
+            <div class="rentGuideNote"><strong>Let op:</strong> controleer de contractuele afspraken, de toepasselijke regels en het juiste verzendmoment. Een berekend bedrag betekent niet automatisch dat een verhoging is toegestaan. <b>‘Niet verhogen dit jaar’</b> gebruik je wanneer het object dit jaar geen verhoging krijgt.</div>
+          </section>
           <div class="rentPropertyTabs" role="tablist" aria-label="Soort vastgoed voor huurverhogingen">
             <button class="rentPropertyTab active" type="button" data-rent-property-group="residential" role="tab" aria-selected="true">
               Woningen <span id="rentResidentialCount">0</span>
@@ -838,6 +856,21 @@
         </div>
         <button id="closeRentIncreaseModalBtn" class="iconBtn" type="button">×</button>
       </div>
+      <div class="rentModalGuide">
+        <button id="rentModalGuideBtn" type="button" class="rentModalGuideToggle" aria-controls="rentModalGuideContent" aria-expanded="false"><span class="rentHelpIcon">?</span> Hulp bij deze huurverhoging <span class="rentGuideChevron">⌄</span></button>
+        <div id="rentModalGuideContent" class="rentModalGuideContent hidden">
+          <p>Werk rustig van boven naar beneden. Klik op een onderdeel om direct naar het juiste veld te gaan.</p>
+          <div class="rentModalGuideSteps">
+            <button type="button" data-rent-guide-target="rentEffectiveDate"><b>1.</b> Ingangsdatum controleren</button>
+            <button type="button" data-rent-guide-target="rentOldIndex"><b>2.</b> CPI-indexcijfers controleren</button>
+            <button type="button" data-rent-guide-target="rentKeepExtras"><b>3.</b> Kosten wel/niet verhogen</button>
+            <button type="button" data-rent-guide-target="rentFinalRent"><b>4.</b> Definitief maandbedrag controleren</button>
+            <button type="button" data-rent-guide-target="rentLetterBtn"><b>5.</b> Brief bekijken, controleren en zelf versturen</button>
+            <button type="button" data-rent-guide-target="rentProposalStatus"><b>6.</b> Goedkeuren, opslaan en daarna verwerken</button>
+          </div>
+          <p class="rentModalGuideWarning">Let op: <b>Concept opslaan</b> verzendt niets. <b>Markeren als verwerkt</b> past de huur in het dashboard aan; doe dit pas na controle en verzending.</p>
+        </div>
+      </div>
       <form id="rentIncreaseForm">
         <input type="hidden" id="rentProposalId">
         <input type="hidden" id="rentPropertyId">
@@ -878,7 +911,7 @@
           <button type="button" id="rentLetterExcelBtn" class="secondaryBtn">Download als Excel</button>
           <button type="button" id="skipRentIncreaseBtn" class="secondaryBtn">Niet verhogen dit jaar</button>
           <button type="button" id="applyRentIncreaseBtn" class="secondaryBtn hidden">Markeren als verwerkt</button>
-          <button type="submit">Concept opslaan</button>
+          <button type="submit" id="rentProposalSaveBtn">Concept opslaan</button>
         </div>
       </form>
       <p id="rentIncreaseMessage" class="formMessage"></p>
