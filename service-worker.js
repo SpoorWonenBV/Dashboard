@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME='vastgoed-dashboard-static-v40-42-23-pdfletter-print';
+const CACHE_NAME='vastgoed-dashboard-static-v40-42-24-rent-only-option';
 const OFFLINE_URL='/offline.html';
 const STATIC_PATHS=new Set([
   '/style.css',

@@ -599,7 +599,9 @@ function rentRowContext(r){
   const oldCpi=periods.oldDate?cbsIndexCache.values.get(monthKeyFromIso(periods.oldDate)):null;
   const proposal=effectiveDate?proposalFor(r.contract?.id,effectiveDate):null;
   const calculated=calculateRentValues(r.huur_pm,proposal?.old_index??oldCpi?.value,proposal?.new_index??newCpi?.value);
-  const indexedServiceCosts=calculateIndexedAmount(r.servicekosten,proposal?.old_index??oldCpi?.value,proposal?.new_index??newCpi?.value);
+  const indexedServiceCosts=proposal?.keep_additional_costs_unchanged===true
+    ? Number(r.servicekosten||0)
+    : calculateIndexedAmount(r.servicekosten,proposal?.old_index??oldCpi?.value,proposal?.new_index??newCpi?.value);
   calculated.serviceCosts=indexedServiceCosts;
   calculated.total=calculated.rent===null?null:Math.round(((calculated.rent||0)+(indexedServiceCosts||0))*100)/100;
   return {r,effectiveDate,periods,newCpi,oldCpi,proposal,calculated};
@@ -735,6 +737,8 @@ function openRentIncreaseModal(propertyId,effectiveDate){
   el('rentIncreaseModalMeta').textContent=`${isResidentialProperty(r)?'Woning':'Bedrijfsmatig vastgoed'} · ${r.huurder} · ${[r.straatnaam,r.huisnummer,r.postcode,r.stad].filter(Boolean).join(' ')}`;
   el('rentCurrentRent').textContent=euro2(r.huur_pm);
   el('rentServiceCosts').textContent=euro2(r.servicekosten);
+  el('rentEnergyCosts').textContent=euro2(r.energiekosten);
+  el('rentKeepExtras').checked=proposal?.keep_additional_costs_unchanged===true;
   el('rentCalculatedServiceCosts').textContent='-';
   el('rentCalculatedTotal').textContent='-';
   el('rentEffectiveDate').value=targetDate||'';
@@ -772,12 +776,17 @@ function updateRentModalCalculation(){
   const oldIndex=Number(el('rentOldIndex').value);
   const newIndex=Number(el('rentNewIndex').value);
   const calculated=calculateRentValues(activeRentContext.r.huur_pm,oldIndex,newIndex);
-  const indexedServiceCosts=calculateIndexedAmount(activeRentContext.r.servicekosten,oldIndex,newIndex);
-  const total=calculated.rent===null?null:Math.round(((calculated.rent||0)+(indexedServiceCosts||0))*100)/100;
+  const keepExtras=el('rentKeepExtras').checked;
+  const indexedServiceCosts=keepExtras
+    ? Number(activeRentContext.r.servicekosten||0)
+    : calculateIndexedAmount(activeRentContext.r.servicekosten,oldIndex,newIndex);
+  const energyCosts=Number(activeRentContext.r.energiekosten||0);
+  const total=calculated.rent===null?null:Math.round(((calculated.rent||0)+(indexedServiceCosts||0)+energyCosts)*100)/100;
   el('rentCalculatedPercentage').textContent=calculated.percentage===null?'-':`${calculated.percentage.toFixed(2).replace('.',',')}%`;
   el('rentCalculatedRent').textContent=calculated.rent===null?'-':euro2(calculated.rent);
   el('rentCalculatedRent').dataset.value=calculated.rent??'';
   el('rentCalculatedServiceCosts').textContent=indexedServiceCosts===null?'-':euro2(indexedServiceCosts);
+  el('rentCalculatedEnergyCosts').textContent=euro2(energyCosts);
   el('rentCalculatedTotal').textContent=total===null?'-':euro2(total);
   if(calculated.rent!==null&&(!el('rentFinalRent').value||el('rentFinalRent').dataset.autoCalculated==='true')){
     el('rentFinalRent').value=calculated.rent.toFixed(2);
@@ -827,6 +836,7 @@ function rentProposalPayload(){
     effective_date:effectiveDate,
     current_rent:Number(activeRentContext.r.huur_pm||0),
     service_costs:Number(activeRentContext.r.servicekosten||0),
+    keep_additional_costs_unchanged:el('rentKeepExtras').checked,
     old_period:monthKeyFromIso(periods.oldDate),
     new_period:monthKeyFromIso(periods.newDate),
     old_index:oldIndex,
@@ -916,10 +926,13 @@ function createRentLetterHtml(data){
   const oldIndex=Number(data.old_index||0);
   const newIndex=Number(data.new_index||0);
   const ratio=oldIndex>0&&newIndex>0?newIndex/oldIndex:1;
-  const indexedServiceCosts=Math.round(serviceCosts*ratio*100)/100;
+  const keepExtras=data.keep_additional_costs_unchanged===true;
+  const energyCosts=Number(r.energiekosten||0);
+  const indexedServiceCosts=keepExtras ? serviceCosts : Math.round(serviceCosts*ratio*100)/100;
   const currentTotal=Math.round((currentRent+serviceCosts)*100)/100;
   const rentIncrease=Math.round((finalRent-currentRent)*100)/100;
   const finalTotal=Math.round((finalRent+indexedServiceCosts)*100)/100;
+  const finalTotalWithEnergy=Math.round((finalTotal+energyCosts)*100)/100;
   const amount=n=>new Intl.NumberFormat('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n||0));
   const indexNumber=n=>new Intl.NumberFormat('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n||0));
   const oldPeriod=longMonthYear(`${data.old_period}-01`);
@@ -1008,10 +1021,11 @@ function createRentLetterHtml(data){
         <div class="cell descriptionWide"></div><div class="cell currency">€</div><div class="cell number">${amount(finalRent)}</div>
         <div class="blankRow"></div>
         <div class="cell descriptionWide">Bij: voor de kosten van bijkomende leveringen en diensten</div><div class="cell currency"></div><div class="cell number"></div>
-        <div class="cell descriptionWide heading">Verhoging</div><div class="cell currency"></div><div class="cell number"></div>
-        <div class="cell descriptionWide">(=${indexNumber(newIndex)} / ${indexNumber(oldIndex)} x ${amount(serviceCosts)}) =</div><div class="cell currency">€</div><div class="cell number">${amount(indexedServiceCosts)}</div>
+        <div class="cell descriptionWide heading">${keepExtras?'Ongewijzigd':'Verhoging'}</div><div class="cell currency"></div><div class="cell number"></div>
+        <div class="cell descriptionWide">${keepExtras?'Voorschot servicekosten blijft ongewijzigd':`(=${indexNumber(newIndex)} / ${indexNumber(oldIndex)} x ${amount(serviceCosts)}) =`}</div><div class="cell currency">€</div><div class="cell number">${amount(indexedServiceCosts)}</div>
         <div class="cell descriptionWide"></div><div class="cell currency"></div><div class="cell number underline"></div>
         <div class="cell descriptionWide finalDescription">De per ${escHtml(effectiveLong)} verschuldigde huurprijs bedraagt excl. BTW</div><div class="cell currency finalCurrency">€</div><div class="cell number finalNumber">${amount(finalTotal)}</div>
+        ${energyCosts>0?`<div class="cell descriptionWide">Voorschot energiekosten (ongewijzigd)</div><div class="cell currency">€</div><div class="cell number">${amount(energyCosts)}</div><div class="cell descriptionWide finalDescription">Totaal per maand inclusief energiekosten, excl. BTW</div><div class="cell currency finalCurrency">€</div><div class="cell number finalNumber">${amount(finalTotalWithEnergy)}</div>`:''}
       </div>
       ${overrideNote}
       <div class="letterClosing">
@@ -1071,10 +1085,13 @@ function createRentLetterExcelXml(data){
   const oldIndex=Number(data.old_index||0);
   const newIndex=Number(data.new_index||0);
   const ratio=oldIndex>0&&newIndex>0?newIndex/oldIndex:1;
-  const indexedServiceCosts=Math.round(serviceCosts*ratio*100)/100;
+  const keepExtras=data.keep_additional_costs_unchanged===true;
+  const energyCosts=Number(r.energiekosten||0);
+  const indexedServiceCosts=keepExtras?serviceCosts:Math.round(serviceCosts*ratio*100)/100;
   const currentTotal=Math.round((currentRent+serviceCosts)*100)/100;
   const rentIncrease=Math.round((finalRent-currentRent)*100)/100;
   const finalTotal=Math.round((finalRent+indexedServiceCosts)*100)/100;
+  const finalTotalWithEnergy=Math.round((finalTotal+energyCosts)*100)/100;
   const oldPeriod=longMonthYear(`${data.old_period}-01`);
   const newPeriod=longMonthYear(`${data.new_period}-01`);
   const letterAddress=rentLetterAddressData(r);
@@ -1174,10 +1191,10 @@ function createRentLetterExcelXml(data){
       rentLetterExcelCell('Bij: voor de kosten van bijkomende leveringen en diensten',{mergeAcross:3})
     ]),
     rentLetterExcelRow([
-      rentLetterExcelCell('Verhoging',{style:'CalculationHeading',mergeAcross:3})
+      rentLetterExcelCell(keepExtras?'Ongewijzigd':'Verhoging',{style:'CalculationHeading',mergeAcross:3})
     ]),
     rentLetterExcelRow([
-      rentLetterExcelCell(`(=${newIndex.toFixed(2)} / ${oldIndex.toFixed(2)} x ${serviceCosts.toFixed(2)}) =`,{
+      rentLetterExcelCell(keepExtras?'Voorschot servicekosten blijft ongewijzigd':`(=${newIndex.toFixed(2)} / ${oldIndex.toFixed(2)} x ${serviceCosts.toFixed(2)}) =`,{
         mergeAcross:1
       }),
       rentLetterExcelCell('€',{style:'CurrencySymbol'}),
@@ -1192,6 +1209,13 @@ function createRentLetterExcelXml(data){
       rentLetterExcelCell(finalTotal,{type:'Number',style:'FinalMoney'})
     ])
   ];
+
+  if(energyCosts>0){
+    rows.push(
+      rentLetterExcelRow([rentLetterExcelCell('Voorschot energiekosten (ongewijzigd)',{mergeAcross:1}),rentLetterExcelCell('€',{style:'CurrencySymbol'}),rentLetterExcelCell(energyCosts,{type:'Number',style:'Money'})]),
+      rentLetterExcelRow([rentLetterExcelCell('Totaal per maand inclusief energiekosten, excl. BTW',{style:'FinalLabel',mergeAcross:1}),rentLetterExcelCell('€',{style:'FinalCurrency'}),rentLetterExcelCell(finalTotalWithEnergy,{type:'Number',style:'FinalMoney'})])
+    );
+  }
 
   if(manualOverride){
     rows.push(
@@ -1384,6 +1408,7 @@ async function markRentNotIncreased(propertyId,effectiveDate){
     effective_date:targetDate,
     current_rent:Number(r.huur_pm||0),
     service_costs:Number(r.servicekosten||0),
+    keep_additional_costs_unchanged:true,
     old_period:monthKeyFromIso(periods.oldDate),
     new_period:monthKeyFromIso(periods.newDate),
     old_index:oldIndex,
@@ -1448,9 +1473,14 @@ async function applyRentIncrease(){
   message.textContent='Huurverhoging wordt verwerkt...';
   try{
     const proposal=await persistRentProposal();
-    const result=await sb.rpc('apply_rent_increase',{p_proposal_id:proposal.id});
+    const rpcName=proposal.keep_additional_costs_unchanged===true
+      ? 'apply_rent_increase_keep_additional_costs'
+      : 'apply_rent_increase';
+    const result=await sb.rpc(rpcName,{p_proposal_id:proposal.id});
     if(result.error) throw result.error;
-    message.textContent='Huurverhoging verwerkt: maandhuur en servicekosten zijn apart bijgewerkt en opgenomen in de huurhistorie.';
+    message.textContent=proposal.keep_additional_costs_unchanged===true
+      ? 'Kale huur verhoogd en verwerkt; servicekosten en energiekosten ongewijzigd.'
+      : 'Huurverhoging verwerkt: maandhuur en servicekosten zijn apart bijgewerkt en opgenomen in de huurhistorie.';
     await loadData();
     closeRentIncreaseModal();
     setPage('financieel','Financieel');
@@ -8602,6 +8632,7 @@ function init(){
   el('rentIncreaseForm')?.addEventListener('submit',saveRentProposal);
   el('rentOldIndex')?.addEventListener('input',updateRentModalCalculation);
   el('rentNewIndex')?.addEventListener('input',updateRentModalCalculation);
+  el('rentKeepExtras')?.addEventListener('change',updateRentModalCalculation);
   el('rentFinalRent')?.addEventListener('input',()=>{el('rentFinalRent').dataset.autoCalculated='false';});
   el('rentProposalStatus')?.addEventListener('change',updateRentApplyButton);
   el('rentLetterBtn')?.addEventListener('click',openRentConceptLetter);

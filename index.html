@@ -845,11 +845,17 @@
         <div class="rentCalculationSummary">
           <div><span>Huidige maandhuur</span><strong id="rentCurrentRent">-</strong></div>
           <div><span>Huidige servicekosten</span><strong id="rentServiceCosts">-</strong></div>
+          <div><span>Huidige energiekosten</span><strong id="rentEnergyCosts">-</strong></div>
           <div><span>Berekende verhoging</span><strong id="rentCalculatedPercentage">-</strong></div>
           <div><span>Berekende nieuwe maandhuur</span><strong id="rentCalculatedRent">-</strong></div>
-          <div><span>Berekende nieuwe servicekosten</span><strong id="rentCalculatedServiceCosts">-</strong></div>
-          <div><span>Nieuw totaal per maand</span><strong id="rentCalculatedTotal">-</strong></div>
+          <div><span>Nieuwe servicekosten</span><strong id="rentCalculatedServiceCosts">-</strong></div>
+          <div><span>Energiekosten (ongewijzigd)</span><strong id="rentCalculatedEnergyCosts">-</strong></div>
+          <div><span>Nieuw totaal per maand (incl. energie)</span><strong id="rentCalculatedTotal">-</strong></div>
         </div>
+        <label class="rentKeepExtrasOption">
+          <input id="rentKeepExtras" type="checkbox">
+          <span><strong>Alleen kale huur verhogen</strong><small>Servicekosten en energiekosten blijven voor dit object ongewijzigd. De keuze wordt in dit voorstel opgeslagen en overgenomen in de brief.</small></span>
+        </label>
         <div class="formGrid">
           <label>Ingangsdatum<input id="rentEffectiveDate" type="date" required></label>
           <label>Status
