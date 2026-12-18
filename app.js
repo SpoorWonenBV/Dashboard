@@ -1735,9 +1735,7 @@ function updateServiceCostModalCalculation(){
   el('serviceCalculatedAdvance').dataset.value=calculatedAdvance;
   el('serviceCalculatedActual').textContent=euro2(activeServiceCostContext.calculatedActual);
   const breakdown=activeServiceCostContext.breakdown;
-  el('serviceMaintenanceNet').textContent=euro2(breakdown.maintenance);
-  el('serviceFee5').textContent=euro2(breakdown.fee);
-  el('serviceSubtotalNet').textContent=euro2(breakdown.subtotal);
+  el('serviceAdvancePaidSummary').textContent=`− ${euro2(advance)}`;
   el('serviceRemainingAfterAdvance').textContent=euro2(result.remainder);
   el('serviceVat21').textContent=euro2(result.vat);
   el('serviceTotalInclVat').textContent=euro2(result.total);
@@ -1813,14 +1811,9 @@ function createServiceCostLetterHtml(data,context){
   const balance=serviceCostBalance(actual,Number(data.advance_paid||0)).total;
   const difference=serviceCostRound(actual-breakdown.subtotal);
   const result=serviceCostBalance(actual,Number(data.advance_paid||0));
-  const resultText=balance>0
-    ? `Nog door u te betalen: € ${money(balance)}`
-    : balance<0
-      ? `Aan u terug te betalen: € ${money(Math.abs(balance))}`
-      : 'De betaalde voorschotten en werkelijke kosten zijn gelijk.';
   const lines=context.rows.map(row=>`<tr><td>${escHtml(row.service_cost_category||'Overig')}</td><td>${escHtml(row.type)}</td><td>${maintenanceDateFmt(row.done_date||row.planned_date)}</td><td>€ ${money(allocatedServiceCost(row))}</td></tr>`).join('');
   const correctionLine=Math.abs(difference)>.009
-    ? `<div><span>Handmatige correctie</span><strong>€ ${money(difference)}</strong></div>`
+    ? `<tr><td>Correctie</td><td>Handmatige aanpassing</td><td>—</td><td>€ ${money(difference)}</td></tr>`
     : '';
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'"><title>Servicekostenafrekening ${data.settlement_year} – ${escHtml(r.object)}</title><style>
     *{box-sizing:border-box}html,body{margin:0;padding:0}
@@ -1833,10 +1826,8 @@ function createServiceCostLetterHtml(data,context){
     table{width:100%;border-collapse:collapse;margin:8mm 0;break-inside:auto}
     th,td{text-align:left;padding:2.5mm 1.5mm;border-bottom:1px solid #ccc}
     th:last-child,td:last-child{text-align:right;white-space:nowrap}tr{break-inside:avoid}
-    .totals{max-width:110mm;margin-left:auto}
-    .totals div{display:flex;justify-content:space-between;gap:15px;padding:2mm 0;border-bottom:1px solid #ddd}
-    .totals .strong{font-weight:700;border-top:2px solid #172033}
-    .result{margin-top:8mm;padding:4mm;border:2px solid #111;font-weight:700}
+    .summaryRow td{border-top:1px solid #172033}
+    .totalRow td{border-top:2px solid #172033;font-size:11.5pt}
     .note{margin-top:8mm;font-size:9.5pt;color:#444}
     @page{size:A4 portrait;margin:17mm 0}
     @media print{body{background:#fff}.toolbar{display:none}.sheet{width:210mm;min-height:0;margin:0;padding:15mm 20mm;box-shadow:none}}
@@ -1846,17 +1837,13 @@ function createServiceCostLetterHtml(data,context){
     <p>Hierbij ontvangt u de afrekening van de servicekosten over de periode 1 januari tot en met 31 december ${data.settlement_year}.</p>
     <table><thead><tr><th>Categorie</th><th>Omschrijving</th><th>Datum</th><th>Bedrag excl. btw</th></tr></thead>
       <tbody>${lines||'<tr><td colspan="4">Geen onderhoudskosten opgenomen.</td></tr>'}
-      <tr class="adminRow"><td>Administratiekosten</td><td>5% over onderhoudskosten</td><td>—</td><td>€ ${money(breakdown.fee)}</td></tr></tbody></table>
-    <div class="totals">
-      <div><span>Onderhoudskosten excl. btw</span><strong>€ ${money(breakdown.maintenance)}</strong></div>
-      <div><span>Administratiekosten (5%)</span><strong>€ ${money(breakdown.fee)}</strong></div>
+      <tr class="adminRow"><td>5% administratiekosten</td><td></td><td>—</td><td>€ ${money(breakdown.fee)}</td></tr>
       ${correctionLine}
-      <div class="strong"><span>Totaal kosten vóór voorschotten en btw</span><strong>€ ${money(actual)}</strong></div>
-      <div><span>Betaalde voorschotten</span><strong>− € ${money(data.advance_paid)}</strong></div>
-      <div><span>Saldo vóór btw</span><strong>€ ${money(result.remainder)}</strong></div>
-      <div><span>Btw (21% over saldo)</span><strong>€ ${money(result.vat)}</strong></div>
-    </div>
-    <div class="result">${escHtml(resultText)}</div>
+      <tr><td>Betaalde servicekosten</td><td>${Number(data.months_charged||0)} maand(en) × € ${money(data.monthly_advance)}</td><td>—</td><td>− € ${money(data.advance_paid)}</td></tr>
+      <tr class="summaryRow"><td colspan="3"><strong>Subtotaal</strong></td><td><strong>€ ${money(result.remainder)}</strong></td></tr>
+      <tr><td colspan="3">Btw (21%)</td><td>€ ${money(result.vat)}</td></tr>
+      <tr class="summaryRow totalRow"><td colspan="3"><strong>${balance<0?'Totaal terug te betalen':'Totaal te betalen'}</strong></td><td><strong>€ ${money(Math.abs(result.total))}</strong></td></tr>
+      </tbody></table>
     ${data.correction_reason?`<p class="note"><strong>Toelichting correctie:</strong> ${escHtml(data.correction_reason)}</p>`:''}
   </main></body></html>`;
 }

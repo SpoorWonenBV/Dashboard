@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME='vastgoed-dashboard-demo-v6-servicekosten-volgorde';
+const CACHE_NAME='vastgoed-dashboard-demo-v7-servicekosten-volgorde';
 const OFFLINE_URL='/offline.html';
 const STATIC_PATHS=new Set([
   '/style.css',
