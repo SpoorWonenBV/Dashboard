@@ -1919,6 +1919,7 @@ function createServiceCostLetterHtml(data,context){
   const isRefund=result.total<0;
   const hasBalance=Math.abs(result.total)>0.009;
   const propertyLine=address.rentedObjectLine||[r.straatnaam,r.huisnummer,r.stad].filter(Boolean).join(' ')||r.object||'-';
+  const maintenanceAddress=[clean(r.straatnaam),clean(r.huisnummer)].filter(Boolean).join(' ')||clean(r.object)||'-';
   // Het bedrag 'Onderhoudskosten' bevat de 5% administratiekosten.
   // De onderliggende onderhoudsregels staan uitsluitend in het interne onderhoudsoverzicht.
   // Een eventuele handmatige correctie zit al in actual_costs verwerkt.
@@ -1974,7 +1975,7 @@ function createServiceCostLetterHtml(data,context){
       <p class="property">${escHtml(propertyLine)}</p>
       <div class="amounts">
         ${amountRow(advanceLabel,advance)}
-        ${amountRow(`Onderhoudskosten incl. 5% administratiekosten`,actual)}
+        ${amountRow(`Onderhoudskosten ${escHtml(maintenanceAddress)} januari ${data.settlement_year} t/m december ${data.settlement_year}`,actual)}
         ${amountRow(differenceLabel,result.remainder,'balance')}
         ${amountRow('BTW 21%',result.vat)}
         ${amountRow(totalLabel,result.total,'final')}
