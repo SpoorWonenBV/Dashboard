@@ -142,7 +142,9 @@ function initializeSessionSecurity(session,{freshLogin=false}={}){
   }
   if(!Number(getSessionMeta(SESSION_LAST_ACTIVITY_KEY))) setSessionMeta(SESSION_LAST_ACTIVITY_KEY,now);
   sessionSecurityActive=true;
-  recordUserActivity(true);
+  // Een bestaande sessie mag bij herladen niet automatisch als 'actief' gelden:
+  // eerst de opgeslagen inactiviteitstijd controleren, daarna pas actualiseren.
+  if(freshLogin) recordUserActivity(true);
   if(sessionSecurityTimer) clearInterval(sessionSecurityTimer);
   sessionSecurityTimer=setInterval(checkSessionSecurity,60_000);
 }
@@ -174,7 +176,7 @@ async function checkSessionSecurity(){
     await secureLogout('Je bent na 30 minuten inactiviteit automatisch uitgelogd.');
   }
 }
-function handleVisibilitySecurity(){
+async function handleVisibilitySecurity(){
   if(!sessionSecurityActive) return;
   if(document.hidden){
     setSessionMeta(SESSION_HIDDEN_AT_KEY,Date.now());
@@ -183,11 +185,11 @@ function handleVisibilitySecurity(){
   const hiddenAt=Number(getSessionMeta(SESSION_HIDDEN_AT_KEY));
   setSessionMeta(SESSION_HIDDEN_AT_KEY,'');
   if(Number.isFinite(hiddenAt)&&hiddenAt>0&&Date.now()-hiddenAt>=BACKGROUND_TIMEOUT_MS){
-    secureLogout('De app was langer dan 15 minuten op de achtergrond. Log opnieuw in.');
+    await secureLogout('De app was langer dan 15 minuten op de achtergrond. Log opnieuw in.');
     return;
   }
-  checkSessionSecurity();
-  recordUserActivity(true);
+  await checkSessionSecurity();
+  if(sessionSecurityActive) recordUserActivity(true);
 }
 function bindSessionSecurityEvents(){
   ['pointerdown','keydown','touchstart','scroll'].forEach(type=>window.addEventListener(type,()=>recordUserActivity(false),{passive:true}));
@@ -603,7 +605,7 @@ function rentRowContext(r){
     ? Number(r.servicekosten||0)
     : calculateIndexedAmount(r.servicekosten,proposal?.old_index??oldCpi?.value,proposal?.new_index??newCpi?.value);
   calculated.serviceCosts=indexedServiceCosts;
-  calculated.total=calculated.rent===null?null:Math.round(((calculated.rent||0)+(indexedServiceCosts||0))*100)/100;
+  calculated.total=calculated.rent===null?null:Math.round(((calculated.rent||0)+(indexedServiceCosts||0)+Number(r.energiekosten||0))*100)/100;
   return {r,effectiveDate,periods,newCpi,oldCpi,proposal,calculated};
 }
 
@@ -3215,6 +3217,24 @@ function setPage(pageId, title){
   requestAnimationFrame(()=>updateContractStickyHeader());
 }
 
+// Bij meerdere contracten is het eerste (ongesorteerde) database-resultaat
+// niet noodzakelijk de juiste huurder. Gebruik het lopende contract, anders
+// het meest recente contract, zodat de objectkaart en correspondentie kloppen.
+function relevantContractForProperty(list,today=isoToday()){
+  if(!list?.length) return {};
+  const sorted=list.slice().sort((a,b)=>
+    String(b.start_date||'').localeCompare(String(a.start_date||''))||
+    String(b.created_at||'').localeCompare(String(a.created_at||''))||
+    String(b.id||'').localeCompare(String(a.id||''))
+  );
+  const started=sorted.filter(c=>!c.start_date||String(c.start_date).slice(0,10)<=today);
+  const candidates=started.length?started:sorted;
+  return candidates.find(c=>{
+    const timeline=contractTimeline(c);
+    return !timeline.effectiveEnd||String(timeline.effectiveEnd).slice(0,10)>=today;
+  })||candidates[0];
+}
+
 function normalize(properties, contracts, tenants, maintenance, documents=[], history=[]){
   const tenantById=Object.fromEntries(tenants.map(t=>[t.id,t]));
   const contractsByProperty={}; contracts.forEach(c=>{(contractsByProperty[c.property_id] ||= []).push(c)});
@@ -3231,7 +3251,7 @@ function normalize(properties, contracts, tenants, maintenance, documents=[], hi
     if(addressKey) (historyByObjectKey[addressKey] ||= []).push(h);
   });
   return properties.map(p=>{
-    const contract=(contractsByProperty[p.id]||[])[0]||{};
+    const contract=relevantContractForProperty(contractsByProperty[p.id]||[]);
     const tenant=tenantById[contract.tenant_id]||{};
     const propertyMaintenance=(maintenanceByProperty[p.id]||[]).slice().sort((a,b)=>String(a.planned_date||'9999-12-31').localeCompare(String(b.planned_date||'9999-12-31')));
     const plannedMaintenance=propertyMaintenance[0]||{};
@@ -3269,6 +3289,7 @@ async function checkSession(){
     initializeSessionSecurity(data.session);
     await checkSessionSecurity();
     if(!sessionSecurityActive) return;
+    recordUserActivity(true);
     showApp();
     await loadBranding();
     await loadData();
@@ -3279,25 +3300,41 @@ async function checkSession(){
     showLogin();
   }
 }
+// Supabase limiteert normale select()-vragen doorgaans tot 1000 rijen.
+// Haal daarom alle pagina's op met een stabiele sortering op id (en datum).
+// Een mislukte pagina mag NOOIT stilzwijgend als een volledige lijst gelden.
+async function fetchAllTableRows(table,{orderColumn='id',ascending=true}={}){
+  const pageSize=500;
+  const all=[];
+  for(let offset=0;;offset+=pageSize){
+    let query=sb.from(table).select('*').order(orderColumn,{ascending});
+    if(orderColumn!=='id') query=query.order('id',{ascending:true});
+    const result=await query.range(offset,offset+pageSize-1);
+    if(result.error) return {data:null,error:result.error};
+    const rows=result.data||[];
+    all.push(...rows);
+    if(rows.length<pageSize) return {data:all,error:null};
+  }
+}
 async function loadData(){
   try{
     const [pr,cr,tr,mr,dr,hr,rr,sr,ns,nl,ir,dcr,tsk,ipr,tir,dns]=await Promise.all([
-      sb.from('properties').select('*').order('created_at',{ascending:false}),
-      sb.from('contracts').select('*'),
-      sb.from('tenants').select('*'),
-      sb.from('maintenance').select('*'),
-      sb.from('property_documents').select('*'),
-      sb.from('property_maintenance_history').select('*'),
-      sb.from('rent_increase_proposals').select('*').order('effective_date',{ascending:true}),
-      sb.from('service_cost_settlements').select('*').order('settlement_year',{ascending:false}),
+      fetchAllTableRows('properties',{orderColumn:'created_at',ascending:false}),
+      fetchAllTableRows('contracts'),
+      fetchAllTableRows('tenants'),
+      fetchAllTableRows('maintenance'),
+      fetchAllTableRows('property_documents'),
+      fetchAllTableRows('property_maintenance_history'),
+      fetchAllTableRows('rent_increase_proposals',{orderColumn:'effective_date'}),
+      fetchAllTableRows('service_cost_settlements',{orderColumn:'settlement_year',ascending:false}),
       sb.from('notification_settings').select('*').eq('id',1).maybeSingle(),
       sb.from('email_notification_log').select('*').order('created_at',{ascending:false}).limit(20),
-      sb.from('property_inspections').select('*').order('valid_until',{ascending:true}),
-      sb.from('property_data_check_overrides').select('*').order('updated_at',{ascending:false}),
-      sb.from('property_tasks').select('*').order('created_at',{ascending:false}),
-      sb.from('property_issue_portals').select('*').order('created_at',{ascending:false}),
-      sb.from('tenant_issue_reports').select('*').order('submitted_at',{ascending:false}),
-      sb.from('dashboard_notification_state').select('*').order('updated_at',{ascending:false})
+      fetchAllTableRows('property_inspections',{orderColumn:'valid_until'}),
+      fetchAllTableRows('property_data_check_overrides',{orderColumn:'updated_at',ascending:false}),
+      fetchAllTableRows('property_tasks',{orderColumn:'created_at',ascending:false}),
+      fetchAllTableRows('property_issue_portals',{orderColumn:'created_at',ascending:false}),
+      fetchAllTableRows('tenant_issue_reports',{orderColumn:'submitted_at',ascending:false}),
+      fetchAllTableRows('dashboard_notification_state',{orderColumn:'updated_at',ascending:false})
     ]);
     [pr,cr,tr,mr,dr,hr].forEach(r=>{if(r.error) throw r.error});
     rawProperties=pr.data||[]; rawContracts=cr.data||[]; rawTenants=tr.data||[]; rawMaintenance=mr.data||[]; rawDocuments=dr.data||[]; rawMaintenanceHistory=hr.data||[];
@@ -3387,7 +3424,7 @@ async function loadData(){
     loadNotificationFunctionStatus();
     if(selectedPropertyId) renderDetail(selectedPropertyId);
     loadCbsIndexData(false);
-  }catch(error){ console.error(error); el('statusText').textContent='Kan data niet laden.'; el('attentionList').innerHTML=`<div class="alert danger"><strong>Fout bij laden</strong>${error.message}</div>`; }
+  }catch(error){ console.error(error); el('statusText').textContent='Kan data niet laden.'; el('attentionList').innerHTML=`<div class="alert danger"><strong>Fout bij laden</strong> ${escHtml(error.message||'Onbekende fout')}</div>`; }
 }
 function filtered(){
   return vastgoedData

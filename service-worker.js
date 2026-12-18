@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME='vastgoed-dashboard-demo-v10-servicekosten-factuurnummer';
+const CACHE_NAME='vastgoed-dashboard-demo-v11-audit-20261218';
 const OFFLINE_URL='/offline.html';
 const STATIC_PATHS=new Set([
   '/style.css',
