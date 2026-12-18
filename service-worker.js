@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME='vastgoed-dashboard-demo-v12-bulk-maintenance-20261218';
+const CACHE_NAME='vastgoed-dashboard-demo-v13-inline-maintenance-20261218';
 const OFFLINE_URL='/offline.html';
 const STATIC_PATHS=new Set([
   '/style.css',

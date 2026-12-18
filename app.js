@@ -5516,6 +5516,14 @@ function maintenanceBulkEditInput(input){
   const draft=maintenanceBulkDrafts.get(section?.dataset.maintenanceRow);
   if(!draft||!MAINTENANCE_BULK_FIELDS.includes(field))return;
   draft[field]=input.value;
+  // Zelfde gedrag als de eerdere snelle statuswijziging:
+  // bij afronden zonder uitvoeringsdatum de datum automatisch invullen.
+  if(field==='status'&&draft.status==='Afgerond'&&!draft.done_date){
+    const today=new Date().toISOString().slice(0,10);
+    draft.done_date=today;
+    const completedInput=section.querySelector('[data-maintenance-field="done_date"]');
+    if(completedInput)completedInput.value=today;
+  }
   if(field==='type'){
     const heading=section.querySelector('.maintenanceBulkCardTitle strong');
     if(heading) heading.textContent=input.value||'Onderhoud';
@@ -5544,7 +5552,7 @@ function maintenanceBulkPayload(row,draft,original){
     build_year:'build_year',
     done_date:row.source==='maintenance'?'completed_date':'done_date',
     planned_date:'planned_date',
-    supplier:row.source==='maintenance'?'contractor':'supplier',
+    supplier:row.source==='maintenance'?'contractor':(row.raw?.contractor?'contractor':'supplier'),
     cost:'cost',
     status:'status',
     is_service_cost:'is_service_cost',
@@ -5609,14 +5617,146 @@ async function maintenanceBulkSave(){
   }
 }
 
+// Directe invoer per onderhoudsregel: invoervelden zijn altijd zichtbaar.
+// Opslaan gebeurt bewust pas bij de regelknop of via 'Wijzigingen opslaan'.
+const maintenanceInlineDrafts=new Map();
+const maintenanceInlineOriginals=new Map();
+let maintenanceInlineSaving=false;
+
+function maintenanceInlineDraftFor(row){
+  const key=row.key;
+  const current=maintenanceBulkInitialDraft(row);
+  const saved=maintenanceInlineOriginals.get(key);
+  const draft=maintenanceInlineDrafts.get(key);
+  // Bij vernieuwde databasegegevens: schone velden verversen,
+  // maar eerder getypte, nog niet opgeslagen wijzigingen bewaren.
+  if(!saved||!draft||!MAINTENANCE_BULK_FIELDS.some(field=>draft[field]!==saved[field])){
+    maintenanceInlineOriginals.set(key,{...current});
+    maintenanceInlineDrafts.set(key,{...current});
+  }
+  return maintenanceInlineDrafts.get(key);
+}
+function maintenanceInlineIsDirty(key){
+  const draft=maintenanceInlineDrafts.get(key);
+  const original=maintenanceInlineOriginals.get(key);
+  return Boolean(draft&&original&&MAINTENANCE_BULK_FIELDS.some(field=>draft[field]!==original[field]));
+}
+function maintenanceInlineDirtyCount(){
+  let count=0;
+  for(const key of maintenanceInlineDrafts.keys())if(maintenanceInlineIsDirty(key))count++;
+  return count;
+}
+function maintenanceInlineFieldsHtml(row){
+  const d=maintenanceInlineDraftFor(row);
+  const entry=(title,field,control)=>`<label class="maintenanceInlineField"><span>${escHtml(title)}</span>${control}</label>`;
+  const fields=[
+    entry('Onderhoudstype','type',maintenanceBulkInputHtml('type','text',d.type,'maxlength="140" required')),
+    entry('Bouwjaar','build_year',maintenanceBulkInputHtml('build_year','number',d.build_year,'min="1800" max="2200" step="1"')),
+    entry('Uitgevoerd','done_date',maintenanceBulkInputHtml('done_date','date',d.done_date)),
+    entry('Planning','planned_date',maintenanceBulkInputHtml('planned_date','date',d.planned_date)),
+    entry('Uitvoerende partij','supplier',maintenanceBulkInputHtml('supplier','text',d.supplier,'maxlength="200"')),
+    entry('Kosten (€)','cost',maintenanceBulkInputHtml('cost','number',d.cost,'min="0" step="0.01"')),
+    entry('Status','status',maintenanceBulkSelectHtml('status',d.status,MAINTENANCE_STATUSES)),
+    entry('Servicekosten doorbelasten','is_service_cost',maintenanceBulkSelectHtml('is_service_cost',d.is_service_cost,['Nee','Ja'])),
+    entry('Servicekostencategorie','service_cost_category',maintenanceBulkInputHtml('service_cost_category','text',d.service_cost_category,'maxlength="200"')),
+    entry('Afrekenjaar','settlement_year',maintenanceBulkInputHtml('settlement_year','number',d.settlement_year,'min="2000" max="2200" step="1"')),
+    entry('Aandeel (%)','allocation_percentage',maintenanceBulkInputHtml('allocation_percentage','number',d.allocation_percentage,'min="0" max="100" step="0.01"')),
+    entry('Gecontroleerd','service_cost_approved',maintenanceBulkSelectHtml('service_cost_approved',d.service_cost_approved,['Nee','Ja'])),
+    entry('Beschrijving','description',`<textarea rows="1" data-maintenance-field="description">${escHtml(d.description)}</textarea>`)
+  ];
+  return fields.join('');
+}
 function maintenanceRowTable(rows){
-  const sortedRows=[...rows].sort((a,b)=>{
-    const typeCompare=compareMaintenanceType(a,b);
-    if(typeCompare!==0) return typeCompare;
-    return String(a.planned_date||a.done_date||'9999').localeCompare(String(b.planned_date||b.done_date||'9999'));
+  const sortedRows=[...rows].sort((a,b)=>compareMaintenanceType(a,b)||String(a.planned_date||a.done_date||'9999').localeCompare(String(b.planned_date||b.done_date||'9999')));
+  return `<div class="maintenanceInlineList" aria-label="Onderhoudsregels direct aanpassen">
+    ${sortedRows.map(row=>{
+      const dirty=maintenanceInlineIsDirty(row.key);
+      return `<section class="maintenanceInlineRow${dirty?' is-dirty':''}" data-maintenance-inline-row="${escAttr(row.key)}">
+        <div class="maintenanceInlineRowHeader"><strong>${escHtml(row.type||'Onderhoud')}</strong><span class="maintenanceInlineState" role="status" aria-live="polite">${dirty?'Niet opgeslagen':'Opgeslagen'}</span></div>
+        <div class="maintenanceInlineGrid">${maintenanceInlineFieldsHtml(row)}</div>
+        <div class="maintenanceInlineRowFooter"><span>Wijzig de velden direct in deze regel.</span><button type="button" class="maintenanceInlineSaveBtn" data-key="${escAttr(row.key)}" ${dirty?'':'disabled'}>Regel opslaan</button></div>
+      </section>`;
+    }).join('')}
+  </div>`;
+}
+function maintenanceInlineRefreshUi(){
+  const count=maintenanceInlineDirtyCount();
+  document.querySelectorAll('.maintenanceInlineGlobalSave').forEach(button=>{
+    button.disabled=maintenanceInlineSaving||count===0;
+    button.textContent=count?`${count} gewijzigde ${count===1?'regel':'regels'} opslaan`:'Alle wijzigingen opgeslagen';
   });
-  return `<table class="maintenanceObjectTable"><tr><th>Type</th><th>Bouwjaar</th><th>Gedaan</th><th>Planning</th><th>Partij</th><th>Kosten</th><th>Status</th><th>Acties</th></tr>`+
-    sortedRows.map(r=>`<tr><td>${r.type}</td><td>${r.build_year||'-'}</td><td>${maintenanceDateFmt(r.done_date)}</td><td>${maintenanceDateFmt(r.planned_date)}</td><td>${r.supplier||'-'}</td><td>${euro(r.cost||0)}</td><td>${maintenanceStatusSelect(r)}</td><td><button class="miniLink editMaintBtn" data-key="${escAttr(r.key)}">Bewerk</button>${r.objectId?` <button class="miniLink detailBtn" data-id="${r.objectId}">Open object</button>`:''}</td></tr>`).join('') + `</table>`;
+  document.querySelectorAll('[data-maintenance-inline-row]').forEach(section=>{
+    const key=section.dataset.maintenanceInlineRow;
+    const dirty=maintenanceInlineIsDirty(key);
+    section.classList.toggle('is-dirty',dirty);
+    const button=section.querySelector('.maintenanceInlineSaveBtn');
+    if(button)button.disabled=maintenanceInlineSaving||!dirty;
+    const state=section.querySelector('.maintenanceInlineState');
+    if(state&&!maintenanceInlineSaving)state.textContent=dirty?'Niet opgeslagen':'Opgeslagen';
+  });
+}
+function maintenanceInlineInputChanged(input){
+  const section=input.closest('[data-maintenance-inline-row]');
+  const field=input.dataset.maintenanceField;
+  const key=section?.dataset.maintenanceInlineRow;
+  if(!key||!MAINTENANCE_BULK_FIELDS.includes(field))return;
+  const draft=maintenanceInlineDrafts.get(key);
+  if(!draft)return;
+  draft[field]=input.value;
+  if(field==='type'){
+    const heading=section.querySelector('.maintenanceInlineRowHeader strong');
+    if(heading)heading.textContent=input.value||'Onderhoud';
+  }
+  maintenanceInlineRefreshUi();
+}
+async function maintenanceInlineSave(keys){
+  if(maintenanceInlineSaving)return;
+  const changed=keys.filter(key=>maintenanceInlineIsDirty(key));
+  if(!changed.length)return;
+  const sourceRows=new Map(maintenanceSourceRows(vastgoedData).map(row=>[row.key,row]));
+  const updates=[];
+  for(const key of changed){
+    const row=sourceRows.get(key);
+    const draft=maintenanceInlineDrafts.get(key);
+    const original=maintenanceInlineOriginals.get(key);
+    if(!row?.id){alert('De onderhoudsregel kon niet worden teruggevonden. Vernieuw de pagina.');return;}
+    try{maintenanceBulkValidateDraft(draft);}catch(error){
+      const section=[...document.querySelectorAll('[data-maintenance-inline-row]')].find(el=>el.dataset.maintenanceInlineRow===key);
+      if(section){section.querySelector('.maintenanceInlineState').textContent=error.message;section.scrollIntoView({block:'nearest'});}
+      alert(`${draft.type||row.type}: ${error.message}`);return;
+    }
+    updates.push({key,row,draft:{...draft},payload:maintenanceBulkPayload(row,draft,original)});
+  }
+  maintenanceInlineSaving=true;
+  document.querySelectorAll('[data-maintenance-inline-row] input,[data-maintenance-inline-row] select,[data-maintenance-inline-row] textarea').forEach(input=>{input.disabled=true;});
+  maintenanceInlineRefreshUi();
+  let saved=0;
+  try{
+    for(const entry of updates){
+      const section=[...document.querySelectorAll('[data-maintenance-inline-row]')].find(el=>el.dataset.maintenanceInlineRow===entry.key);
+      const state=section?.querySelector('.maintenanceInlineState');
+      if(state)state.textContent='Opslaan…';
+      const table=entry.row.source==='maintenance'?'maintenance':'property_maintenance_history';
+      const result=await sb.from(table).update(entry.payload).eq('id',entry.row.id).select('id').single();
+      if(result.error)throw new Error(`${entry.draft.type||entry.row.type}: ${result.error.message}`);
+      maintenanceInlineOriginals.set(entry.key,{...entry.draft});
+      saved++;
+      if(state)state.textContent='Opgeslagen';
+    }
+    await loadData();
+    const notice=el('maintenanceImportMessage');
+    if(notice)notice.textContent=`${saved} onderhoudsregel${saved===1?'':'s'} opgeslagen.`;
+  }catch(error){
+    console.error(error);
+    const message=`${saved} van ${updates.length} regels opgeslagen. ${error.message}`;
+    const notice=el('maintenanceImportMessage');
+    if(notice)notice.textContent=message;
+    alert('Opslaan mislukt: '+message);
+  }finally{
+    maintenanceInlineSaving=false;
+    document.querySelectorAll('[data-maintenance-inline-row] input,[data-maintenance-inline-row] select,[data-maintenance-inline-row] textarea').forEach(input=>{input.disabled=false;});
+    maintenanceInlineRefreshUi();
+  }
 }
 function maintenanceServiceCostSummaryHtml(objectRows){
   // Dit overzicht is uitsluitend intern en verandert de bestaande onderhoudslijst niet.
@@ -5686,15 +5826,13 @@ function renderMaintenanceOverview(data){
   const groupHtml=Object.values(grouped).map(g=>{
     const next=g.rows.map(r=>r.planned_date).filter(Boolean).sort()[0];
     const costs=g.rows.reduce((a,b)=>a+Number(b.cost||0),0);
-    return `<article class="maintenanceObjectCard"><div class="maintenanceObjectHeader"><div><h3>${g.object}</h3><p class="meta">${g.address||'Geen adres bekend'} • ${g.rows.length} onderhoudsregels • eerstvolgende: ${maintenanceDateFmt(next)}</p></div><div class="detailActions">${g.objectId?`<button class="secondaryBtn detailBtn" data-id="${g.objectId}">Open object</button>`:''}<button class="smallBtn newMaintBtn" data-id="${g.objectId||''}" data-name="${escAttr(g.object)}">+ Regel</button>${maintenanceBulkObjectKey==='__ALL__'?'':`<button type="button" class="secondaryBtn maintenanceBulkToggleBtn" data-object-key="${escAttr(g.objectId||g.object)}">${maintenanceBulkObjectKey===(g.objectId||g.object)?'Annuleren':'Alles bewerken'}</button>${maintenanceBulkObjectKey===(g.objectId||g.object)?`<button type="button" class="maintenanceBulkSaveBtn" ${maintenanceBulkDraftCount()?'':'disabled'}>Alles opslaan</button>`:''}`}</div></div><div class="row"><span>Totale onderhoudskosten</span><strong>${euro(costs)}</strong></div>${maintenanceBulkGroupActive(g.objectId||g.object)&&g.rows.some(r=>maintenanceBulkDrafts.has(r.key))?`<p class="maintenanceBulkCount" ${maintenanceBulkObjectKey==='__ALL__'?'':'data-maintenance-bulk-count'}>${maintenanceBulkDraftCount()?`${maintenanceBulkDraftCount()} gewijzigde regels – nog niet opgeslagen`:'Nog geen wijzigingen'}</p>${maintenanceBulkEditorHtml(g.rows.filter(r=>maintenanceBulkDrafts.has(r.key)))}`:maintenanceRowTable(g.rows)}${maintenanceServiceCostSummaryHtml(allRows.filter(row=>(row.objectId||row.object)===(g.objectId||g.object)))}</article>`;
+    return `<article class="maintenanceObjectCard"><div class="maintenanceObjectHeader"><div><h3>${escHtml(g.object)}</h3><p class="meta">${escHtml(g.address||'Geen adres bekend')} • ${g.rows.length} onderhoudsregels • eerstvolgende: ${maintenanceDateFmt(next)}</p></div><div class="detailActions">${g.objectId?`<button class="secondaryBtn detailBtn" data-id="${escAttr(g.objectId)}">Open object</button>`:''}<button class="smallBtn newMaintBtn" data-id="${escAttr(g.objectId||'')}" data-name="${escAttr(g.object)}">+ Regel</button></div></div><div class="row"><span>Totale onderhoudskosten</span><strong>${euro(costs)}</strong></div>${maintenanceRowTable(g.rows)}${maintenanceServiceCostSummaryHtml(allRows.filter(row=>(row.objectId||row.object)===(g.objectId||g.object)))}</article>`;
   }).join('');
   const overviewTarget = el('maintenanceOverview') || el('maintenanceTable') || document.querySelector('#onderhoud .panel') || document.getElementById('onderhoud');
   if (!overviewTarget) return;
-  const allEditing=maintenanceBulkObjectKey==='__ALL__';
-  const globalActions=`<div class="maintenanceBulkGlobalActions">
-    <div><strong>Onderhoud direct aanpassen</strong><span>Werk meerdere regels tegelijk bij, zonder steeds op Bewerk te klikken.</span>${allEditing?`<span class="maintenanceBulkCount" data-maintenance-bulk-count>${maintenanceBulkDraftCount()} gewijzigde regels – nog niet opgeslagen</span>`:''}</div>
-    <div class="detailActions"><button type="button" class="secondaryBtn maintenanceBulkGlobalBtn">${allEditing?'Annuleren':'Alle zichtbare regels bewerken'}</button>
-      ${allEditing?`<button type="button" class="maintenanceBulkSaveBtn" ${maintenanceBulkDraftCount()?'':'disabled'}>Alles opslaan</button>`:''}</div>
+  const globalActions=`<div class="maintenanceBulkGlobalActions maintenanceInlineGlobalActions">
+    <div><strong>Onderhoud direct aanpassen</strong><span>Wijzig bouwjaar, datums, kosten en andere velden rechtstreeks per onderhoudsregel.</span></div>
+    <div class="detailActions"><button type="button" class="maintenanceInlineGlobalSave" ${maintenanceInlineDirtyCount()?'':'disabled'}>${maintenanceInlineDirtyCount()?`${maintenanceInlineDirtyCount()} gewijzigde regels opslaan`:'Alle wijzigingen opgeslagen'}</button></div>
   </div>`;
   overviewTarget.innerHTML=summaryHtml+filterHtml+globalActions+(groupHtml || '<div class="panel"><p>Geen onderhoudshistorie gevonden.</p></div>');
 }
@@ -8987,6 +9125,8 @@ function init(){
     const bulkMaint=e.target.closest('.maintenanceBulkToggleBtn');
     const bulkGlobal=e.target.closest('.maintenanceBulkGlobalBtn');
     const bulkSave=e.target.closest('.maintenanceBulkSaveBtn');
+    const inlineSave=e.target.closest('.maintenanceInlineSaveBtn');
+    const inlineSaveAll=e.target.closest('.maintenanceInlineGlobalSave');
     const rentEdit=e.target.closest('.rentEditBtn');
     const rentSkip=e.target.closest('.rentSkipBtn');
     const quickLetter=e.target.closest('.rentQuickLetterBtn');
@@ -9033,6 +9173,8 @@ function init(){
       } else maintenanceBulkBegin('__ALL__');
     }
     if(bulkSave) maintenanceBulkSave();
+    if(inlineSave) maintenanceInlineSave([inlineSave.dataset.key]);
+    if(inlineSaveAll) maintenanceInlineSave([...maintenanceInlineDrafts.keys()]);
     if(newMaint) openMaintenanceModal('new', null, newMaint.dataset.id || '');
     if(rentEdit) openRentIncreaseModal(rentEdit.dataset.id,rentEdit.dataset.date);
     if(rentSkip){
@@ -9073,13 +9215,19 @@ function init(){
     if(clearButton) clearPageFilters(clearButton.dataset.filterPage);
   });
   document.body.addEventListener('input',event=>{
-    if(event.target.matches('[data-maintenance-field]'))maintenanceBulkEditInput(event.target);
+    if(event.target.matches('[data-maintenance-field]')){
+      if(event.target.closest('[data-maintenance-inline-row]'))maintenanceInlineInputChanged(event.target);
+      else maintenanceBulkEditInput(event.target);
+    }
   });
   document.body.addEventListener('change',event=>{
-    if(event.target.matches('[data-maintenance-field]'))maintenanceBulkEditInput(event.target);
+    if(event.target.matches('[data-maintenance-field]')){
+      if(event.target.closest('[data-maintenance-inline-row]'))maintenanceInlineInputChanged(event.target);
+      else maintenanceBulkEditInput(event.target);
+    }
   });
   window.addEventListener('beforeunload',event=>{
-    if(maintenanceBulkDraftCount()){
+    if(maintenanceBulkDraftCount()||maintenanceInlineDirtyCount()){
       event.preventDefault();
       event.returnValue='';
     }
