@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME='vastgoed-dashboard-demo-v9-servicekosten-brief-format';
+const CACHE_NAME='vastgoed-dashboard-demo-v10-servicekosten-factuurnummer';
 const OFFLINE_URL='/offline.html';
 const STATIC_PATHS=new Set([
   '/style.css',
