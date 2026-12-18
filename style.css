@@ -2055,3 +2055,34 @@ body{min-height:100%;padding-top:env(safe-area-inset-top);padding-right:env(safe
 .maintenanceServiceCostSummary th,.maintenanceServiceCostSummary td{padding:8px 10px;text-align:right;border-bottom:1px solid #e2e8f0}
 .maintenanceServiceCostSummary th:first-child,.maintenanceServiceCostSummary td:first-child{text-align:left}
 .serviceCostDetailsHint{margin:12px 0;color:#475569;font-size:13px;line-height:1.5}
+
+/* Onderhoud: meerdere regels van hetzelfde object in een keer aanpassen. */
+.maintenanceBulkCount{display:inline-block;margin:12px 0 2px;color:#0f766e;font-size:13px;font-weight:650}
+.maintenanceBulkEditor{margin:12px 0;padding:14px;border:1px solid #cbd5e1;border-radius:16px;background:#f8fafc}
+.maintenanceBulkHelp{font-size:13px;color:#475569;margin:0 0 14px;line-height:1.55}
+.maintenanceBulkCards{display:grid;grid-template-columns:1fr;gap:14px}
+.maintenanceBulkCard{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px}
+.maintenanceBulkCardTitle{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.maintenanceBulkCardTitle strong{font-size:14px;word-break:break-word}
+.maintenanceBulkCardTitle span{font-size:11px;color:#64748b;white-space:nowrap}
+.maintenanceBulkFields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
+.maintenanceBulkFields label{display:flex;flex-direction:column;min-width:0;gap:5px;font-size:12px;color:#475569;font-weight:600}
+.maintenanceBulkFields label>span{display:block;min-height:17px}
+.maintenanceBulkFields input,.maintenanceBulkFields select,.maintenanceBulkFields textarea{width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#0f172a;font:inherit;font-weight:400;min-height:40px}
+.maintenanceBulkFields input:focus,.maintenanceBulkFields select:focus,.maintenanceBulkFields textarea:focus{border-color:#64748b;outline:2px solid rgba(100,116,139,.18)}
+.maintenanceBulkFields .maintenanceBulkDescription{grid-column:span 4}
+.maintenanceBulkFields textarea{resize:vertical;min-height:60px}
+.maintenanceBulkSaveBtn{background:#172033;color:#fff;border:0;border-radius:10px;padding:10px 15px;font:inherit;font-weight:700;cursor:pointer}
+.maintenanceBulkSaveBtn:hover:not(:disabled){background:#24324a}
+.maintenanceBulkSaveBtn:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:1150px){.maintenanceBulkFields{grid-template-columns:repeat(3,minmax(0,1fr))}.maintenanceBulkFields .maintenanceBulkDescription{grid-column:span 3}}
+@media(max-width:800px){.maintenanceBulkFields{grid-template-columns:repeat(2,minmax(0,1fr))}.maintenanceBulkFields .maintenanceBulkDescription{grid-column:span 2}}
+@media(max-width:550px){.maintenanceBulkFields{grid-template-columns:1fr}.maintenanceBulkFields .maintenanceBulkDescription{grid-column:1}.maintenanceBulkCard{padding:10px}.maintenanceBulkEditor{padding:10px}.maintenanceObjectHeader .detailActions{display:flex;flex-wrap:wrap;gap:8px}}
+
+.maintenanceBulkGlobalActions{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;margin:12px 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px}
+.maintenanceBulkGlobalActions strong,.maintenanceBulkGlobalActions span{display:block}
+.maintenanceBulkGlobalActions strong{color:#172033;font-size:14px;margin-bottom:3px}
+.maintenanceBulkGlobalActions span{color:#64748b;font-size:12px}
+.maintenanceBulkGlobalActions .maintenanceBulkCount{color:#0f766e}
+.maintenanceBulkGlobalActions .detailActions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:850px){.maintenanceBulkGlobalActions{align-items:flex-start;flex-direction:column}.maintenanceBulkGlobalActions .detailActions{width:100%}}
