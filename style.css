@@ -2038,3 +2038,15 @@ body{min-height:100%;padding-top:env(safe-area-inset-top);padding-right:env(safe
 .serviceCostTaxBreakdown .serviceCostTaxTotal{grid-column:1/-1;border-top:1px solid #cbd5e1;padding-top:12px;color:#0f172a;font-weight:700;font-size:14px}
 .serviceCostTaxBreakdown p{grid-column:1/-1;margin:0;color:#9a3412;font-size:12px;line-height:1.5}
 @media(max-width:670px){.serviceCostTaxBreakdown{grid-template-columns:1fr}.serviceCostTaxBreakdown .serviceCostTaxTotal,.serviceCostTaxBreakdown p{grid-column:1}}
+
+/* Controle per betaalmaand servicekosten: geen automatisch voorschot uit het actuele jaar */
+.servicePaymentSection{margin:18px 0;padding:16px;border:1px solid #e2e8f0;border-radius:12px;background:#fff}
+.servicePaymentSection h3{margin:0 0 8px}
+.servicePaymentSection>p{margin:0 0 12px;color:#475569;font-size:13px;line-height:1.5}
+#serviceCostPayments{width:100%;min-width:650px}
+#serviceCostPayments th,#serviceCostPayments td{padding:9px 8px;vertical-align:middle}
+#serviceCostPayments input[type="number"]{width:110px;min-width:0}
+#serviceCostPayments input[type="date"]{width:148px;min-width:0}
+.servicePaymentCheck{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.servicePaymentWarning{padding:9px 12px;margin-top:12px;color:#9a3412;background:#fff7ed;border-radius:8px;font-size:13px}
+.servicePaymentWarning.servicePaymentReady{color:#166534;background:#f0fdf4}

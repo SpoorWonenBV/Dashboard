@@ -934,11 +934,17 @@
         <input type="hidden" id="serviceCostPropertyId">
         <input type="hidden" id="serviceCostContractId">
         <div class="rentCalculationSummary serviceCostSummary">
-          <div><span>Maandelijks voorschot</span><strong id="serviceMonthlyAdvance">-</strong></div>
+          <div><span>Historisch voorschot</span><strong id="serviceMonthlyAdvance">-</strong></div>
           <div><span>Voorschot berekend</span><strong id="serviceCalculatedAdvance">-</strong></div>
           <div><span>Kosten vóór voorschotten en btw</span><strong id="serviceCalculatedActual">-</strong></div>
           <div><span>Saldo</span><strong id="serviceCalculatedBalance">-</strong></div>
         </div>
+        <section class="servicePaymentSection">
+          <h3>Betaalde servicekosten per maand</h3>
+          <p>Vul de werkelijke betalingen van het afrekenjaar in. Bij verhogingen worden uitsluitend historische tarieven als indicatie getoond; bevestig bedragen aan de hand van de administratie. Een bedrag van € 0,00 betekent niet betaald.</p>
+          <div class="financialTableWrap"><table id="serviceCostPayments"></table></div>
+          <div class="servicePaymentWarning" id="serviceCostPaymentWarning" role="status"></div>
+        </section>
         <div class="serviceCostTaxBreakdown">
           <div><span>Betaalde servicekosten</span><strong id="serviceAdvancePaidSummary">-</strong></div>
           <div><span>Subtotaal</span><strong id="serviceRemainingAfterAdvance">-</strong></div>
@@ -949,8 +955,8 @@
         <div class="formGrid">
           <label>Afrekenjaar<input id="serviceSettlementYear" type="number" min="2000" max="2200" readonly></label>
           <label>Status<select id="serviceSettlementStatus"><option value="Concept">Concept</option><option value="Goedgekeurd">Goedgekeurd</option><option value="Verwerkt">Verwerkt</option></select></label>
-          <label>Aantal maanden voorschot<input id="serviceMonthsCharged" type="number" min="0" max="12" step="1" required></label>
-          <label>Definitief betaald voorschot<input id="serviceFinalAdvance" type="number" min="0" step="0.01" required></label>
+          <label>Aantal maanden binnen contract<input id="serviceMonthsCharged" type="number" min="0" max="12" step="1" readonly></label>
+          <label>Totaal werkelijk betaald<input id="serviceFinalAdvance" type="number" min="0" step="0.01" readonly></label>
           <label>Definitieve kosten vóór voorschotten en btw<input id="serviceFinalActual" type="number" min="0" step="0.01" required></label>
           <label>Reden handmatige correctie<input id="serviceCorrectionReason" placeholder="Verplicht wanneer bedragen afwijken"></label>
         </div>

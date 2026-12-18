@@ -1576,6 +1576,98 @@ function serviceCostBalance(actualBeforeAdvance,advancePaid){
   return {remainder,vat,total:serviceCostRound(remainder+vat)};
 }
 
+function serviceCostMonthLabel(month){
+  return new Intl.DateTimeFormat('nl-NL',{month:'long'}).format(new Date(Date.UTC(2020,month-1,1)));
+}
+function serviceCostEligibleMonths(r,year){
+  const start=isoParts(r.startdatum_contract);
+  const end=isoParts(r.einddatum_contract||r.oorspronkelijke_einddatum_contract);
+  const min=start?start.year*12+start.month-1:-Infinity;
+  const max=end?end.year*12+end.month-1:Infinity;
+  return Array.from({length:12},(_,i)=>i+1)
+    .filter(month=>year*12+month-1>=min&&year*12+month-1<=max);
+}
+/** Only propose historical rates when the historical proposal records clearly anchor the period.
+ * These are suggested rates, NOT proof of payment. Never use today's rate as historical truth.
+ */
+function serviceCostSuggestedRate(r,year,month){
+  const target=`${year}-${String(month).padStart(2,'0')}-01`;
+  const proposals=rawRentIncreaseProposals
+    .filter(item=>item.property_id===r.id&&/^\d{4}-\d{2}-\d{2}$/.test(String(item.effective_date||''))
+      &&Number.isFinite(Number(item.service_costs))&&Number(item.service_costs)>=0
+      &&item.skip_increase!==true)
+    .sort((a,b)=>a.effective_date.localeCompare(b.effective_date));
+  // For a future rent increase, service_costs stores the PRE-increase amount.
+  const future=proposals.find(item=>item.effective_date>target);
+  if(future) return {rate:Number(future.service_costs),source:`Voorschot vóór verhoging op ${future.effective_date}`};
+  // If a proposal starts after this accounting year, its prior amount may anchor the year's rate.
+  // If no earlier record exists, guessing the historical rate from current property data is unsafe.
+  return {rate:null,source:'Historisch voorschot onbekend – controleer bank/administratie'};
+}
+function serviceCostNormalizePayments(raw,eligibleMonths,year){
+  const stored=Array.isArray(raw)?raw:[];
+  return eligibleMonths.map(month=>{
+    const item=stored.find(row=>Number(row.month)===month);
+    const value=item?.amount;
+    const amount=value===null||value===undefined||value===''?null:Number(value);
+    const paidOn=String(item?.paid_on||'');
+    const confirmed=item?.confirmed===true;
+    return {month,amount:Number.isFinite(amount)&&amount>=0?amount:null,
+      paid_on:/^\d{4}-\d{2}-\d{2}$/.test(paidOn)?paidOn:null,confirmed};
+  });
+}
+function serviceCostPaymentsTotal(payments){
+  return serviceCostRound(payments.reduce((sum,item)=>sum+(item.confirmed?Number(item.amount||0):0),0));
+}
+function serviceCostPaymentsChecked(payments){
+  return payments.length>0&&payments.every(item=>item.confirmed&&item.amount!==null);
+}
+function serviceCostMonthRows(context){
+  const target=el('serviceCostPayments');
+  if(!target) return;
+  target.innerHTML=`<tr><th>Maand</th><th>Voorschot volgens historie</th><th>Werkelijk betaald (€)</th><th>Betaald op</th><th>Gecontroleerd</th></tr>`+
+    context.payments.map(row=>{
+      const suggestion=serviceCostSuggestedRate(context.r,context.year,row.month);
+      const suggested=suggestion.rate===null?'Onbekend':euro2(suggestion.rate);
+      const hint=suggestion.source;
+      return `<tr data-service-payment-month="${row.month}">
+        <td>${serviceCostMonthLabel(row.month)} ${context.year}</td>
+        <td><span title="${escAttr(hint)}">${escHtml(suggested)}</span></td>
+        <td><input class="servicePaymentAmount" type="number" min="0" step="0.01" value="${row.amount===null?'':row.amount.toFixed(2)}" placeholder="Bedrag" aria-label="Betaald bedrag ${serviceCostMonthLabel(row.month)}"></td>
+        <td><input class="servicePaymentDate" type="date" value="${escAttr(row.paid_on||'')}" aria-label="Betaaldatum ${serviceCostMonthLabel(row.month)}"></td>
+        <td><label class="servicePaymentCheck"><input class="servicePaymentConfirmed" type="checkbox" ${row.confirmed?'checked':''} aria-label="Gecontroleerd ${serviceCostMonthLabel(row.month)}"> Ja</label></td>
+      </tr>`;
+    }).join('');
+  if(!context.payments.length) target.innerHTML+='<tr><td colspan="5">Geen maanden binnen deze contractperiode.</td></tr>';
+}
+document.addEventListener('input',event=>{
+  if(event.target?.closest?.('#serviceCostPayments')) updateServiceCostModalCalculation();
+});
+document.addEventListener('change',event=>{
+  if(event.target?.closest?.('#serviceCostPayments')) updateServiceCostModalCalculation();
+});
+function serviceCostReadPayments(context){
+  const rows=[...document.querySelectorAll('#serviceCostPayments [data-service-payment-month]')];
+  return rows.map(tr=>{
+    const month=Number(tr.dataset.servicePaymentMonth);
+    const raw=tr.querySelector('.servicePaymentAmount').value.trim();
+    const amount=raw===''?null:Number(raw);
+    const paidOn=tr.querySelector('.servicePaymentDate').value||null;
+    const confirmed=tr.querySelector('.servicePaymentConfirmed').checked;
+    if(amount!==null&&(!Number.isFinite(amount)||amount<0)) throw new Error(`Ongeldig bedrag in ${serviceCostMonthLabel(month)}.`);
+    if(confirmed&&amount===null) throw new Error(`Vul het betaalde bedrag in voor ${serviceCostMonthLabel(month)} (0 als niets is betaald).`);
+    if(confirmed&&amount>0&&!paidOn) throw new Error(`Vul de werkelijke betaaldatum in voor ${serviceCostMonthLabel(month)}.`);
+    return {month,amount,paid_on:paidOn,confirmed};
+  });
+}
+function serviceCostPaymentsSummary(context){
+  const payments=serviceCostReadPayments(context);
+  if(payments.some(item=>item.confirmed&&Number(item.amount)>0&&!item.paid_on)) throw new Error('Vul de betaaldatum in voor elke bevestigde betaling.');
+  const advance=serviceCostPaymentsTotal(payments);
+  const verified=serviceCostPaymentsChecked(payments);
+  return {payments,advance,verified};
+}
+
 function contractMonthsInYear(r,year){
   const y=Number(year);
   const yearStart=y*12;
@@ -1596,19 +1688,24 @@ function serviceCostSettlementFor(contractId,year){
 function serviceCostContext(r,year=serviceCostYear){
   const rows=serviceCostRowsFor(r.id,year);
   const proposal=serviceCostSettlementFor(r.contract?.id,year);
-  const months=proposal?.months_charged??contractMonthsInYear(r,year);
-  const calculatedAdvance=Math.round(Number(r.servicekosten||0)*Number(months||0)*100)/100;
+  const eligibleMonths=serviceCostEligibleMonths(r,Number(year));
+  const payments=serviceCostNormalizePayments(proposal?.monthly_payments,eligibleMonths,Number(year));
+  const months=eligibleMonths.length;
+  // Only confirmed monthly payments count as actual paid advances.
+  // Previous aggregate balances are not proof for individual months.
+  const calculatedAdvance=serviceCostPaymentsTotal(payments);
   const breakdown=serviceCostBreakdown(rows);
   const calculatedActual=breakdown.subtotal;
-  const advancePaid=proposal?.advance_paid??calculatedAdvance;
+  const advancePaid=calculatedAdvance;
   const actualCosts=proposal?.actual_costs??calculatedActual;
-  const balance=proposal?.final_balance??serviceCostBalance(actualCosts,advancePaid).total;
+  const balance=serviceCostBalance(actualCosts,advancePaid).total;
   const unchecked=rows.filter(row=>!row.service_cost_approved).length;
-  return {r,year:Number(year),rows,breakdown,proposal,months:Number(months||0),calculatedAdvance,calculatedActual,advancePaid:Number(advancePaid||0),actualCosts:Number(actualCosts||0),balance:Number(balance||0),unchecked};
+  return {r,year:Number(year),rows,breakdown,proposal,months,eligibleMonths,payments,verified:serviceCostPaymentsChecked(payments),calculatedAdvance,calculatedActual,advancePaid:Number(advancePaid),actualCosts:Number(actualCosts||0),balance:Number(balance||0),unchecked};
 }
 
 function serviceCostContextStatus(context){
   if(!context.r.contract?.id) return ['Geen contract','danger'];
+  if(!context.verified) return ['Betalingen controleren','warning'];
   if(context.proposal?.status==='Verwerkt') return ['Verwerkt','ok'];
   if(context.proposal?.status==='Goedgekeurd') return ['Goedgekeurd','ok'];
   if(context.proposal) return ['Concept','warning'];
@@ -1640,17 +1737,18 @@ function renderServiceCostOverview(data){
     .map(r=>serviceCostContext(r,serviceCostYear))
     .filter(context=>context.months>0||context.rows.length||context.proposal)
     .sort((a,b)=>compareObjectAddress(a.r,b.r));
-  const totalAdvance=contexts.reduce((sum,c)=>sum+Number(c.advancePaid||0),0);
+  const verifiedContexts=contexts.filter(c=>c.verified);
+  const totalAdvance=verifiedContexts.reduce((sum,c)=>sum+Number(c.advancePaid||0),0);
   const totalActual=contexts.reduce((sum,c)=>sum+Number(c.actualCosts||0),0);
-  const toCollect=contexts.reduce((sum,c)=>sum+Math.max(0,Number(c.balance||0)),0);
-  const toRefund=contexts.reduce((sum,c)=>sum+Math.max(0,-Number(c.balance||0)),0);
+  const toCollect=verifiedContexts.reduce((sum,c)=>sum+Math.max(0,Number(c.balance||0)),0);
+  const toRefund=verifiedContexts.reduce((sum,c)=>sum+Math.max(0,-Number(c.balance||0)),0);
   const needsCheck=contexts.filter(c=>serviceCostContextStatus(c)[1]!=='ok').length;
   overview.innerHTML=`<div class="financialSource"><span><strong>Berekening:</strong> onderhoudskosten + 5% administratiekosten − betaalde voorschotten; daarna 21% btw over het saldo.</span><span>Alleen doorbelastbare onderhoudsregels worden meegenomen. Controleer of bronbedragen exclusief btw zijn en of opslag/btw zijn toegestaan.</span></div>
   <div class="cards financialSummaryCards">
-    <div class="card"><span>Betaalde voorschotten</span><strong>${euro2(totalAdvance)}</strong></div>
+    <div class="card"><span>Gecontroleerd betaald</span><strong>${euro2(totalAdvance)}</strong></div>
     <div class="card"><span>Werkelijke kosten</span><strong>${euro2(totalActual)}</strong></div>
-    <div class="card"><span>Nog te ontvangen</span><strong>${euro2(toCollect)}</strong></div>
-    <div class="card"><span>Terug te betalen</span><strong>${euro2(toRefund)}</strong></div>
+    <div class="card"><span>Nog te ontvangen (gecontroleerd)</span><strong>${euro2(toCollect)}</strong></div>
+    <div class="card"><span>Terug te betalen (gecontroleerd)</span><strong>${euro2(toRefund)}</strong></div>
     <div class="card"><span>Controle nodig</span><strong>${needsCheck}</strong></div>
   </div>`;
 
@@ -1663,9 +1761,9 @@ function renderServiceCostOverview(data){
         <td><strong>${escHtml(context.r.object)}</strong><span class="subtle">${escHtml([context.r.straatnaam,context.r.huisnummer].filter(Boolean).join(' '))}</span></td>
         <td>${escHtml(context.r.huurder)}</td>
         <td>${context.year}<span class="rentStatusText">${context.months} ${context.months===1?'maand':'maanden'}</span></td>
-        <td>${euro2(context.advancePaid)}<span class="rentStatusText">${euro2(context.r.servicekosten)} per maand</span></td>
+        <td>${context.verified?euro2(context.advancePaid):'—'}<span class="rentStatusText">${context.verified?'Maandbetalingen gecontroleerd':'Nog te controleren'}</span></td>
         <td>${euro2(context.actualCosts)}<span class="rentStatusText">${context.rows.length} kostenregels${context.unchecked?` · ${context.unchecked} niet gecontroleerd`:''}</span></td>
-        <td>${euro2(Math.abs(context.balance))}<span class="serviceCostBalance ${balanceClass}">${balanceLabel}</span></td>
+        <td>${context.verified?euro2(Math.abs(context.balance)):'—'}<span class="serviceCostBalance ${balanceClass}">${context.verified?balanceLabel:'Nog niet vastgesteld'}</span></td>
         <td>${statusBadge(status)}</td>
         <td><div class="financialActionGroup"><button class="miniLink serviceCostEditBtn" data-id="${context.r.id}" data-year="${context.year}">${context.proposal?'Bekijken':'Berekenen'}</button>${context.proposal?`<button class="miniLink serviceCostQuickLetterBtn" data-id="${context.r.id}" data-year="${context.year}">Afrekening</button>`:''}</div></td>
       </tr>`;
@@ -1687,11 +1785,12 @@ function openServiceCostModal(propertyId,year=serviceCostYear){
   el('serviceCostContractId').value=r.contract?.id||'';
   el('serviceCostModalTitle').textContent=`Servicekostenafrekening · ${r.object}`;
   el('serviceCostModalMeta').textContent=`${r.huurder} · afrekenjaar ${context.year}`;
-  el('serviceMonthlyAdvance').textContent=euro2(r.servicekosten);
+  el('serviceMonthlyAdvance').textContent='Per maand verschillend';
   el('serviceSettlementYear').value=context.year;
   el('serviceSettlementStatus').value=proposal?.status||'Concept';
   el('serviceMonthsCharged').value=context.months;
   el('serviceFinalAdvance').value=Number(context.advancePaid).toFixed(2);
+  serviceCostMonthRows(context);
   el('serviceFinalActual').value=Number(context.actualCosts).toFixed(2);
   el('serviceCorrectionReason').value=proposal?.correction_reason||'';
   el('serviceSettlementNotes').value=proposal?.notes||'';
@@ -1701,7 +1800,7 @@ function openServiceCostModal(propertyId,year=serviceCostYear){
   const warnings=[];
   if(!context.rows.length) warnings.push('Er zijn nog geen onderhoudsregels als servicekosten gemarkeerd voor dit afrekenjaar.');
   if(context.unchecked) warnings.push(`${context.unchecked} kostenregel(s) zijn nog niet als gecontroleerd gemarkeerd.`);
-  if(!Number(r.servicekosten)) warnings.push('Het maandelijkse voorschot servicekosten ontbreekt bij het object.');
+  if(!context.verified) warnings.push('Controleer per maand de daadwerkelijk betaalde servicekosten. De huidige servicekosten zijn geen bewijs van betalingen in '+context.year+'.');
   if(proposal && (Math.abs(Number(proposal.calculated_actual_costs)-context.calculatedActual)>0.01 || Math.abs(Number(proposal.calculated_balance)-serviceCostBalance(context.calculatedActual,context.calculatedAdvance).total)>0.01)){
     warnings.push('Deze afrekening is mogelijk met de vorige rekenmethode opgeslagen. Controleer en werk de bedragen opnieuw bij voordat je de brief gebruikt.');
   }
@@ -1725,34 +1824,44 @@ function renderServiceCostLines(rows){
 
 function updateServiceCostModalCalculation(){
   if(!activeServiceCostContext) return;
-  const months=Math.max(0,Math.min(12,Number(el('serviceMonthsCharged').value)||0));
-  const calculatedAdvance=Math.round(Number(activeServiceCostContext.r.servicekosten||0)*months*100)/100;
-  const advance=Number(el('serviceFinalAdvance').value)||0;
+  const context=activeServiceCostContext;
+  let paymentInfo;
+  try{paymentInfo=serviceCostPaymentsSummary(context)}catch(error){
+    el('serviceCostPaymentWarning').textContent=error.message;
+    return;
+  }
+  const {payments,advance,verified}=paymentInfo;
   const actual=Number(el('serviceFinalActual').value)||0;
   const result=serviceCostBalance(actual,advance);
-  const balance=result.total;
-  el('serviceCalculatedAdvance').textContent=euro2(calculatedAdvance);
-  el('serviceCalculatedAdvance').dataset.value=calculatedAdvance;
-  el('serviceCalculatedActual').textContent=euro2(activeServiceCostContext.calculatedActual);
-  const breakdown=activeServiceCostContext.breakdown;
+  const paidMonths=payments.filter(row=>row.confirmed&&Number(row.amount)>0).length;
+  el('serviceFinalAdvance').value=advance.toFixed(2);
+  el('serviceMonthsCharged').value=context.months;
+  el('serviceCalculatedAdvance').textContent=euro2(advance);
+  el('serviceCalculatedAdvance').dataset.value=advance;
+  el('serviceCalculatedActual').textContent=euro2(context.calculatedActual);
   el('serviceAdvancePaidSummary').textContent=`− ${euro2(advance)}`;
   el('serviceRemainingAfterAdvance').textContent=euro2(result.remainder);
   el('serviceVat21').textContent=euro2(result.vat);
   el('serviceTotalInclVat').textContent=euro2(result.total);
-  el('serviceCalculatedBalance').textContent=balance>0?`${euro2(balance)} bijbetalen`:balance<0?`${euro2(Math.abs(balance))} terugbetalen`:'€ 0,00';
+  el('serviceCalculatedBalance').textContent=result.total>0?`${euro2(result.total)} bijbetalen`:result.total<0?`${euro2(Math.abs(result.total))} terugbetalen`:'€ 0,00';
+  el('serviceCostPaymentWarning').textContent=verified
+    ? `${paidMonths} maanden met betaling gecontroleerd. Totale bevestigde betalingen: ${euro2(advance)}.`
+    : `Nog niet alle ${context.months} maanden gecontroleerd. Niet-bevestigde bedragen tellen niet mee. De brief en het opslaan zijn geblokkeerd totdat alle maanden gecontroleerd zijn.`;
+  el('serviceCostPaymentWarning').classList.toggle('servicePaymentReady',verified);
 }
 
 function serviceCostPayload(){
   if(!activeServiceCostContext) throw new Error('Geen servicekostenafrekening geselecteerd.');
-  const months=Math.max(0,Math.min(12,Math.round(Number(el('serviceMonthsCharged').value)||0)));
-  const advance=Number(el('serviceFinalAdvance').value);
+  const {payments,advance,verified}=serviceCostPaymentsSummary(activeServiceCostContext);
+  if(!verified) throw new Error('Controleer voor elke maand het werkelijk betaalde bedrag en de betaaldatum (gebruik 0 als niets is betaald).');
+  const months=activeServiceCostContext.months;
   const actual=Number(el('serviceFinalActual').value);
-  if(!Number.isFinite(advance)||advance<0||!Number.isFinite(actual)||actual<0) throw new Error('Vul geldige bedragen in.');
-  const calculatedAdvance=Math.round(Number(activeServiceCostContext.r.servicekosten||0)*months*100)/100;
+  if(!Number.isFinite(actual)||actual<0) throw new Error('Vul geldige werkelijke kosten in.');
+  const calculatedAdvance=advance;
   const calculatedActual=activeServiceCostContext.calculatedActual;
   const reason=clean(el('serviceCorrectionReason').value);
-  if((Math.abs(advance-calculatedAdvance)>0.01||Math.abs(actual-calculatedActual)>0.01)&&!reason){
-    throw new Error('Vul een reden in wanneer het voorschot of de werkelijke kosten afwijken van de automatische berekening.');
+  if(Math.abs(actual-calculatedActual)>0.01&&!reason){
+    throw new Error('Vul een reden in wanneer de werkelijke kosten afwijken van de automatische berekening.');
   }
   return {
     property_id:activeServiceCostContext.r.id,
@@ -1761,7 +1870,9 @@ function serviceCostPayload(){
     settlement_year:Number(el('serviceSettlementYear').value),
     period_start:`${el('serviceSettlementYear').value}-01-01`,
     period_end:`${el('serviceSettlementYear').value}-12-31`,
-    monthly_advance:Number(activeServiceCostContext.r.servicekosten||0),
+    // Legacy summary field: monthly amounts can differ; the breakdown is authoritative.
+    monthly_advance:months?serviceCostRound(advance/months):0,
+    monthly_payments:payments,
     months_charged:months,
     calculated_advance:calculatedAdvance,
     advance_paid:advance,
@@ -1812,6 +1923,8 @@ function createServiceCostLetterHtml(data,context){
   const difference=serviceCostRound(actual-breakdown.subtotal);
   const result=serviceCostBalance(actual,Number(data.advance_paid||0));
   const lines=context.rows.map(row=>`<tr><td>${escHtml(row.service_cost_category||'Overig')}</td><td>${escHtml(row.type)}</td><td>${maintenanceDateFmt(row.done_date||row.planned_date)}</td><td>€ ${money(allocatedServiceCost(row))}</td></tr>`).join('');
+  const paidMonths=(data.monthly_payments||[]).filter(row=>row.confirmed&&Number(row.amount)>0);
+  const paymentText=paidMonths.map(row=>`${serviceCostMonthLabel(row.month)}: € ${money(row.amount)}${row.paid_on?` (${row.paid_on.split('-').reverse().join('-')})`:''}`).join('; ');
   const correctionLine=Math.abs(difference)>.009
     ? `<tr><td>Correctie</td><td>Handmatige aanpassing</td><td>—</td><td>€ ${money(difference)}</td></tr>`
     : '';
@@ -1829,6 +1942,7 @@ function createServiceCostLetterHtml(data,context){
     .summaryRow td{border-top:1px solid #172033}
     .totalRow td{border-top:2px solid #172033;font-size:11.5pt}
     .note{margin-top:8mm;font-size:9.5pt;color:#444}
+    .paymentMonths{font-size:9pt;line-height:1.4;overflow-wrap:anywhere}
     @page{size:A4 portrait;margin:17mm 0}
     @media print{body{background:#fff}.toolbar{display:none}.sheet{width:210mm;min-height:0;margin:0;padding:15mm 20mm;box-shadow:none}}
   </style></head><body><div class="toolbar"><button onclick="window.print()">Afdrukken / opslaan als PDF</button><div class="notice">Controleer de bedragen en de btw-behandeling vóór verzending. Er wordt niets automatisch verzonden.</div></div><main class="sheet">
@@ -1839,7 +1953,7 @@ function createServiceCostLetterHtml(data,context){
       <tbody>${lines||'<tr><td colspan="4">Geen onderhoudskosten opgenomen.</td></tr>'}
       <tr class="adminRow"><td>5% administratiekosten</td><td></td><td>—</td><td>€ ${money(breakdown.fee)}</td></tr>
       ${correctionLine}
-      <tr><td>Betaalde servicekosten</td><td>${Number(data.months_charged||0)} maand(en) × € ${money(data.monthly_advance)}</td><td>—</td><td>− € ${money(data.advance_paid)}</td></tr>
+      <tr><td>Betaalde servicekosten</td><td colspan="2" class="paymentMonths">${escHtml(paymentText||'Geen betalingen geregistreerd')}</td><td>− € ${money(data.advance_paid)}</td></tr>
       <tr class="summaryRow"><td colspan="3"><strong>Subtotaal</strong></td><td><strong>€ ${money(result.remainder)}</strong></td></tr>
       <tr><td colspan="3">Btw (21%)</td><td>€ ${money(result.vat)}</td></tr>
       <tr class="summaryRow totalRow"><td colspan="3"><strong>${balance<0?'Totaal terug te betalen':'Totaal te betalen'}</strong></td><td><strong>€ ${money(Math.abs(result.total))}</strong></td></tr>
