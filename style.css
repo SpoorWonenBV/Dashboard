@@ -2046,3 +2046,12 @@ body{min-height:100%;padding-top:env(safe-area-inset-top);padding-right:env(safe
 #serviceCostPeriodList th,#serviceCostPeriodList td{padding:9px 10px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:13px}
 #serviceCostPeriodList th:last-child,#serviceCostPeriodList td:last-child{text-align:right;white-space:nowrap}
 #serviceCostPeriodList .serviceCostPeriodTotal td{font-weight:700;border-top:2px solid #cbd5e1;color:#0f172a}
+
+/* Compacte interne servicekostenverantwoording onder Onderhoud */
+.maintenanceServiceCostSummary{margin-top:12px;border-top:1px solid #e2e8f0;padding-top:10px}
+.maintenanceServiceCostSummary summary{cursor:pointer;color:#334155;font-weight:700;font-size:13px;list-style-position:inside}
+.maintenanceServiceCostSummary .financialTableWrap{margin:10px 0 0;max-width:660px}
+.maintenanceServiceCostSummary table{width:100%;border-collapse:collapse;font-size:13px}
+.maintenanceServiceCostSummary th,.maintenanceServiceCostSummary td{padding:8px 10px;text-align:right;border-bottom:1px solid #e2e8f0}
+.maintenanceServiceCostSummary th:first-child,.maintenanceServiceCostSummary td:first-child{text-align:left}
+.serviceCostDetailsHint{margin:12px 0;color:#475569;font-size:13px;line-height:1.5}

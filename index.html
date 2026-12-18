@@ -959,10 +959,7 @@
           <label>Reden handmatige correctie<input id="serviceCorrectionReason" placeholder="Verplicht wanneer bedragen afwijken"></label>
         </div>
         <label>Interne opmerkingen<textarea id="serviceSettlementNotes" rows="3" placeholder="Alleen intern zichtbaar"></textarea></label>
-        <div class="serviceCostLinesPanel">
-          <h3>Meegenomen onderhoudskosten</h3>
-          <div class="financialTableWrap"><table id="serviceCostLines"></table></div>
-        </div>
+        <p class="serviceCostDetailsHint">De kostenregels en 5% administratiekosten staan bij <strong>Onderhoud → Servicekostenoverzicht (intern)</strong>.</p>
         <div id="serviceCostWarning" class="rentCbsWarning hidden"></div>
         <div class="formActions rentFormActions">
           <button type="button" id="serviceCostLetterBtn" class="secondaryBtn">Afrekening bekijken</button>
@@ -980,6 +977,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="qr-code.js"></script>
-  <script src="app.js?v=pdfletter-2"></script>
+  <script src="app.js?v=servicebrief-3"></script>
 </body>
 </html>
