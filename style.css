@@ -2030,3 +2030,11 @@ body{min-height:100%;padding-top:env(safe-area-inset-top);padding-right:env(safe
 .rentGuideHighlight{outline:3px solid #0d9488!important;outline-offset:3px;box-shadow:0 0 0 6px rgba(13,148,136,.12);transition:box-shadow .3s ease}
 @media(max-width:850px){.rentGuideGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.rentGuideOverview{padding:16px}.rentGuideGrid,.rentModalGuideSteps{grid-template-columns:1fr}.rentIntroActions{justify-content:flex-start}.rentGuideButton{width:100%}.rentGuideOverviewHeader h3{font-size:18px}}
+
+/* Uitsplitsing van servicekosten, opslag en btw */
+.serviceCostTaxBreakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin:12px 0 18px}
+.serviceCostTaxBreakdown>div{display:flex;justify-content:space-between;gap:12px;align-items:baseline;color:#475569;font-size:13px}
+.serviceCostTaxBreakdown strong{white-space:nowrap;color:#111827}
+.serviceCostTaxBreakdown .serviceCostTaxTotal{grid-column:1/-1;border-top:1px solid #cbd5e1;padding-top:12px;color:#0f172a;font-weight:700;font-size:14px}
+.serviceCostTaxBreakdown p{grid-column:1/-1;margin:0;color:#9a3412;font-size:12px;line-height:1.5}
+@media(max-width:670px){.serviceCostTaxBreakdown{grid-template-columns:1fr}.serviceCostTaxBreakdown .serviceCostTaxTotal,.serviceCostTaxBreakdown p{grid-column:1}}

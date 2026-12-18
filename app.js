@@ -1558,6 +1558,16 @@ function allocatedServiceCost(row){
   return Math.round((cost*Math.max(0,Math.min(100,percentage))/100)*100)/100;
 }
 
+// Onderhoudsbedragen moeten exclusief btw zijn: opslag 5%, daarna btw 21%.
+function serviceCostBreakdown(rows){
+  const roundAmount=value=>Math.round((Number(value)+Number.EPSILON)*100)/100;
+  const maintenance=roundAmount(rows.reduce((sum,row)=>sum+allocatedServiceCost(row),0));
+  const fee=roundAmount(maintenance*0.05);
+  const subtotal=roundAmount(maintenance+fee);
+  const vat=roundAmount(subtotal*0.21);
+  return {maintenance,fee,subtotal,vat,total:roundAmount(subtotal+vat)};
+}
+
 function contractMonthsInYear(r,year){
   const y=Number(year);
   const yearStart=y*12;
@@ -1580,12 +1590,13 @@ function serviceCostContext(r,year=serviceCostYear){
   const proposal=serviceCostSettlementFor(r.contract?.id,year);
   const months=proposal?.months_charged??contractMonthsInYear(r,year);
   const calculatedAdvance=Math.round(Number(r.servicekosten||0)*Number(months||0)*100)/100;
-  const calculatedActual=Math.round(rows.reduce((sum,row)=>sum+allocatedServiceCost(row),0)*100)/100;
+  const breakdown=serviceCostBreakdown(rows);
+  const calculatedActual=breakdown.total;
   const advancePaid=proposal?.advance_paid??calculatedAdvance;
   const actualCosts=proposal?.actual_costs??calculatedActual;
   const balance=proposal?.final_balance??Math.round((Number(actualCosts)-Number(advancePaid))*100)/100;
   const unchecked=rows.filter(row=>!row.service_cost_approved).length;
-  return {r,year:Number(year),rows,proposal,months:Number(months||0),calculatedAdvance,calculatedActual,advancePaid:Number(advancePaid||0),actualCosts:Number(actualCosts||0),balance:Number(balance||0),unchecked};
+  return {r,year:Number(year),rows,breakdown,proposal,months:Number(months||0),calculatedAdvance,calculatedActual,advancePaid:Number(advancePaid||0),actualCosts:Number(actualCosts||0),balance:Number(balance||0),unchecked};
 }
 
 function serviceCostContextStatus(context){
@@ -1626,7 +1637,7 @@ function renderServiceCostOverview(data){
   const toCollect=contexts.reduce((sum,c)=>sum+Math.max(0,Number(c.balance||0)),0);
   const toRefund=contexts.reduce((sum,c)=>sum+Math.max(0,-Number(c.balance||0)),0);
   const needsCheck=contexts.filter(c=>serviceCostContextStatus(c)[1]!=='ok').length;
-  overview.innerHTML=`<div class="financialSource"><span><strong>Berekening:</strong> gemarkeerde onderhoudskosten minus betaalde voorschotten</span><span>Alleen regels met “Doorbelasten via servicekosten: Ja” worden meegenomen.</span></div>
+  overview.innerHTML=`<div class="financialSource"><span><strong>Berekening:</strong> onderhoudskosten excl. btw + 5% opslag + 21% btw − betaalde voorschotten.</span><span>Alleen doorbelastbare onderhoudsregels worden meegenomen. Controleer of bronbedragen exclusief btw zijn en of opslag/btw zijn toegestaan.</span></div>
   <div class="cards financialSummaryCards">
     <div class="card"><span>Betaalde voorschotten</span><strong>${euro2(totalAdvance)}</strong></div>
     <div class="card"><span>Werkelijke kosten</span><strong>${euro2(totalActual)}</strong></div>
@@ -1710,6 +1721,12 @@ function updateServiceCostModalCalculation(){
   el('serviceCalculatedAdvance').textContent=euro2(calculatedAdvance);
   el('serviceCalculatedAdvance').dataset.value=calculatedAdvance;
   el('serviceCalculatedActual').textContent=euro2(activeServiceCostContext.calculatedActual);
+  const breakdown=activeServiceCostContext.breakdown;
+  el('serviceMaintenanceNet').textContent=euro2(breakdown.maintenance);
+  el('serviceFee5').textContent=euro2(breakdown.fee);
+  el('serviceSubtotalNet').textContent=euro2(breakdown.subtotal);
+  el('serviceVat21').textContent=euro2(breakdown.vat);
+  el('serviceTotalInclVat').textContent=euro2(breakdown.total);
   el('serviceCalculatedBalance').textContent=balance>0?`${euro2(balance)} bijbetalen`:balance<0?`${euro2(Math.abs(balance))} terugbetalen`:'€ 0,00';
 }
 
@@ -1775,22 +1792,53 @@ async function saveServiceCostSettlement(e){
 
 function createServiceCostLetterHtml(data,context){
   const r=context.r;
-  const amount=value=>new Intl.NumberFormat('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(value||0));
+  const address=rentLetterAddressData(r);
+  const breakdown=context.breakdown||serviceCostBreakdown(context.rows);
+  const money=n=>new Intl.NumberFormat('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n||0));
+  const actual=Number(data.actual_costs||0);
   const balance=Number(data.final_balance||0);
+  const difference=Math.round((actual-breakdown.total)*100)/100;
   const resultText=balance>0
-    ? `Nog door u te betalen: € ${amount(balance)}`
+    ? `Nog door u te betalen: € ${money(balance)}`
     : balance<0
-      ? `Aan u terug te betalen: € ${amount(Math.abs(balance))}`
+      ? `Aan u terug te betalen: € ${money(Math.abs(balance))}`
       : 'De betaalde voorschotten en werkelijke kosten zijn gelijk.';
-  const lines=context.rows.map(row=>`<tr><td>${escHtml(row.service_cost_category||'Overig')}</td><td>${escHtml(row.type)}</td><td>${maintenanceDateFmt(row.done_date||row.planned_date)}</td><td>€ ${amount(allocatedServiceCost(row))}</td></tr>`).join('');
-  return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'"><title>Concept servicekostenafrekening ${escHtml(r.object)}</title><style>
-    *{box-sizing:border-box}html,body{margin:0;padding:0}body{background:#eef2f7;color:#111;font-family:Arial,Helvetica,sans-serif;font-size:11pt;line-height:1.45}.toolbar{width:210mm;margin:18px auto 0;display:flex;gap:12px;align-items:center}.toolbar button{padding:10px 14px;border:0;border-radius:8px;background:#172033;color:#fff;font-weight:700}.notice{color:#7c2d12;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:9px 12px;font-size:13px}.sheet{width:210mm;min-height:297mm;margin:12px auto 28px;background:#fff;padding:25mm 20mm;box-shadow:0 18px 55px rgba(15,23,42,.16)}h1{font-size:18pt;margin:30mm 0 8mm}p{margin:0 0 5mm}table{width:100%;border-collapse:collapse;margin:8mm 0}th,td{text-align:left;padding:3mm 2mm;border-bottom:1px solid #ccc}th:last-child,td:last-child{text-align:right}.totals{width:85mm;margin-left:auto}.totals div{display:flex;justify-content:space-between;padding:2mm 0;border-bottom:1px solid #ccc}.result{margin-top:8mm;padding:4mm;border:2px solid #111;font-weight:700}.note{margin-top:8mm;font-size:9.5pt;color:#444}@page{size:A4 portrait;margin:25mm 20mm}@media print{body{background:#fff}.toolbar{display:none}.sheet{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}}
-  </style></head><body><div class="toolbar"><button onclick="window.print()">Afdrukken / opslaan als PDF</button><div class="notice"><strong>Concept:</strong> controleer de afrekening. Er wordt niets automatisch verzonden.</div></div><main class="sheet">
-    <div>${escHtml(r.huurder)}</div><div>${escHtml(r.object)}</div><div>${escHtml([r.straatnaam,r.huisnummer,r.postcode,r.stad].filter(Boolean).join(' '))}</div>
+  const lines=context.rows.map(row=>`<tr><td>${escHtml(row.service_cost_category||'Overig')}</td><td>${escHtml(row.type)}</td><td>${maintenanceDateFmt(row.done_date||row.planned_date)}</td><td>€ ${money(allocatedServiceCost(row))}</td></tr>`).join('');
+  const correctionLine=Math.abs(difference)>.009
+    ? `<div><span>Handmatige correctie</span><strong>€ ${money(difference)}</strong></div>`
+    : '';
+  return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'"><title>Servicekostenafrekening ${data.settlement_year} – ${escHtml(r.object)}</title><style>
+    *{box-sizing:border-box}html,body{margin:0;padding:0}
+    body{background:#eef2f7;color:#111;font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;line-height:1.45}
+    .toolbar{width:210mm;margin:18px auto 0;display:flex;gap:12px;align-items:center}
+    .toolbar button{padding:10px 14px;border:0;border-radius:8px;background:#172033;color:#fff;font-weight:700;cursor:pointer}
+    .notice{color:#475569;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:9px 12px;font-size:13px}
+    .sheet{width:210mm;min-height:297mm;margin:12px auto 28px;background:#fff;padding:27mm 20mm;box-shadow:0 18px 55px rgba(15,23,42,.16)}
+    .recipient{line-height:1.5;margin-bottom:22mm}h1{font-size:17pt;margin:0 0 7mm}p{margin:0 0 5mm}
+    table{width:100%;border-collapse:collapse;margin:8mm 0;break-inside:auto}
+    th,td{text-align:left;padding:2.5mm 1.5mm;border-bottom:1px solid #ccc}
+    th:last-child,td:last-child{text-align:right;white-space:nowrap}tr{break-inside:avoid}
+    .totals{max-width:110mm;margin-left:auto}
+    .totals div{display:flex;justify-content:space-between;gap:15px;padding:2mm 0;border-bottom:1px solid #ddd}
+    .totals .strong{font-weight:700;border-top:2px solid #172033}
+    .result{margin-top:8mm;padding:4mm;border:2px solid #111;font-weight:700}
+    .note{margin-top:8mm;font-size:9.5pt;color:#444}
+    @page{size:A4 portrait;margin:17mm 0}
+    @media print{body{background:#fff}.toolbar{display:none}.sheet{width:210mm;min-height:0;margin:0;padding:15mm 20mm;box-shadow:none}}
+  </style></head><body><div class="toolbar"><button onclick="window.print()">Afdrukken / opslaan als PDF</button><div class="notice">Controleer de bedragen en de btw-behandeling vóór verzending. Er wordt niets automatisch verzonden.</div></div><main class="sheet">
+    <div class="recipient"><div>${escHtml(address.recipientName)}</div><div>${escHtml(address.recipientAddress||'-')}</div><div>${escHtml(address.recipientPostalCity||'-')}</div></div>
     <h1>Servicekostenafrekening ${data.settlement_year}</h1>
-    <p>Hierbij ontvangt u de conceptafrekening van de servicekosten over de periode 1 januari tot en met 31 december ${data.settlement_year}.</p>
-    <table><tr><th>Categorie</th><th>Omschrijving</th><th>Datum</th><th>Bedrag</th></tr>${lines||'<tr><td colspan="4">Geen kostenregels opgenomen.</td></tr>'}</table>
-    <div class="totals"><div><span>Werkelijke servicekosten</span><strong>€ ${amount(data.actual_costs)}</strong></div><div><span>Betaalde voorschotten</span><strong>€ ${amount(data.advance_paid)}</strong></div></div>
+    <p>Hierbij ontvangt u de afrekening van de servicekosten over de periode 1 januari tot en met 31 december ${data.settlement_year}.</p>
+    <table><thead><tr><th>Categorie</th><th>Omschrijving</th><th>Datum</th><th>Bedrag excl. btw</th></tr></thead><tbody>${lines||'<tr><td colspan="4">Geen kostenregels opgenomen.</td></tr>'}</tbody></table>
+    <div class="totals">
+      <div><span>Onderhoudskosten excl. btw</span><strong>€ ${money(breakdown.maintenance)}</strong></div>
+      <div><span>Servicekostenopslag (5%)</span><strong>€ ${money(breakdown.fee)}</strong></div>
+      <div><span>Subtotaal excl. btw</span><strong>€ ${money(breakdown.subtotal)}</strong></div>
+      <div><span>Btw (21%)</span><strong>€ ${money(breakdown.vat)}</strong></div>
+      ${correctionLine}
+      <div class="strong"><span>Werkelijke kosten incl. btw</span><strong>€ ${money(actual)}</strong></div>
+      <div><span>Betaalde voorschotten</span><strong>− € ${money(data.advance_paid)}</strong></div>
+    </div>
     <div class="result">${escHtml(resultText)}</div>
     ${data.correction_reason?`<p class="note"><strong>Toelichting correctie:</strong> ${escHtml(data.correction_reason)}</p>`:''}
   </main></body></html>`;

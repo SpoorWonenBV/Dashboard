@@ -936,15 +936,23 @@
         <div class="rentCalculationSummary serviceCostSummary">
           <div><span>Maandelijks voorschot</span><strong id="serviceMonthlyAdvance">-</strong></div>
           <div><span>Voorschot berekend</span><strong id="serviceCalculatedAdvance">-</strong></div>
-          <div><span>Werkelijke kosten</span><strong id="serviceCalculatedActual">-</strong></div>
+          <div><span>Werkelijke kosten incl. btw</span><strong id="serviceCalculatedActual">-</strong></div>
           <div><span>Saldo</span><strong id="serviceCalculatedBalance">-</strong></div>
+        </div>
+        <div class="serviceCostTaxBreakdown">
+          <div><span>Onderhoud excl. btw</span><strong id="serviceMaintenanceNet">-</strong></div>
+          <div><span>Servicekostenopslag (5%)</span><strong id="serviceFee5">-</strong></div>
+          <div><span>Subtotaal excl. btw</span><strong id="serviceSubtotalNet">-</strong></div>
+          <div><span>Btw (21%)</span><strong id="serviceVat21">-</strong></div>
+          <div class="serviceCostTaxTotal"><span>Totale kosten incl. btw</span><strong id="serviceTotalInclVat">-</strong></div>
+          <p>Controleer of de ingevoerde onderhoudskosten exclusief btw zijn en of 5% opslag en 21% btw voor dit object toegestaan zijn.</p>
         </div>
         <div class="formGrid">
           <label>Afrekenjaar<input id="serviceSettlementYear" type="number" min="2000" max="2200" readonly></label>
           <label>Status<select id="serviceSettlementStatus"><option value="Concept">Concept</option><option value="Goedgekeurd">Goedgekeurd</option><option value="Verwerkt">Verwerkt</option></select></label>
           <label>Aantal maanden voorschot<input id="serviceMonthsCharged" type="number" min="0" max="12" step="1" required></label>
           <label>Definitief betaald voorschot<input id="serviceFinalAdvance" type="number" min="0" step="0.01" required></label>
-          <label>Definitieve werkelijke kosten<input id="serviceFinalActual" type="number" min="0" step="0.01" required></label>
+          <label>Definitieve werkelijke kosten (incl. btw)<input id="serviceFinalActual" type="number" min="0" step="0.01" required></label>
           <label>Reden handmatige correctie<input id="serviceCorrectionReason" placeholder="Verplicht wanneer bedragen afwijken"></label>
         </div>
         <label>Interne opmerkingen<textarea id="serviceSettlementNotes" rows="3" placeholder="Alleen intern zichtbaar"></textarea></label>
@@ -954,7 +962,7 @@
         </div>
         <div id="serviceCostWarning" class="rentCbsWarning hidden"></div>
         <div class="formActions rentFormActions">
-          <button type="button" id="serviceCostLetterBtn" class="secondaryBtn">Conceptafrekening bekijken</button>
+          <button type="button" id="serviceCostLetterBtn" class="secondaryBtn">Afrekening bekijken</button>
           <button type="submit">Concept opslaan</button>
         </div>
       </form>
